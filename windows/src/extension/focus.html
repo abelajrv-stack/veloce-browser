@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Modo Concentración • Veloce Browser</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    body { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .box { max-width: 480px; width: 100%; padding: 32px; text-align: center; }
+    .shield { width: 64px; height: 64px; margin-bottom: 14px; }
+    h1 { margin: 0 0 8px; font-size: 24px; }
+    p { color: var(--muted); font-size: 14px; line-height: 1.55; margin: 0 0 22px; }
+    .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body data-theme="veloce_dark">
+  <div class="card box">
+    <img class="shield" src="icon.svg" alt="Veloce" />
+    <h1>Modo Concentración Activo</h1>
+    <p id="blockedInfo">Este sitio está pausado temporalmente para ayudarte a mantener el foco durante tu sesión de trabajo o estudio.</p>
+    <div class="actions">
+      <button class="btn primary" id="btnBack">Volver a mi trabajo</button>
+      <button class="btn" id="btnPauseFocus">Desactivar Modo Concentración</button>
+    </div>
+  </div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const site = params.get("site") || "";
+    if (site) {
+      document.getElementById("blockedInfo").textContent =
+        `"${site}" está bloqueado temporalmente mientras el Modo Concentración está activo.`;
+    }
+    document.getElementById("btnBack").onclick = () => history.length > 1 ? history.back() : (location.href = "newtab.html");
+    document.getElementById("btnPauseFocus").onclick = async () => {
+      await browser.runtime.sendMessage({ action: "setFocusMode", enabled: false });
+      const orig = params.get("orig");
+      if (orig && /^https?:\/\//i.test(orig)) location.href = orig;
+      else location.href = "newtab.html";
+    };
+  </script>
+</body>
+</html>

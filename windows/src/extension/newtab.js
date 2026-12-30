@@ -105,6 +105,25 @@ function render(st) {
     themeRow.appendChild(chip);
   }
 
+  // Render Workspaces
+  const wsRow = document.getElementById("workspaceRow");
+  if (wsRow) {
+    wsRow.innerHTML = "";
+    for (const ws of (st.workspaces || [])) {
+      const chip = document.createElement("button");
+      chip.className = "theme-chip" + (ws.id === st.activeWorkspaceId ? " active" : "");
+      chip.innerHTML = `<span class="dot" style="background:${ws.color || '#38BDF8'}"></span>${ws.name}`;
+      chip.onclick = async () => {
+        const res = await browser.runtime.sendMessage({ action: "switchWorkspace", workspaceId: ws.id });
+        if (res && res.state) {
+          render(res.state);
+          showNotice(`Espacio de trabajo "${ws.name}" activado.`);
+        }
+      };
+      wsRow.appendChild(chip);
+    }
+  }
+
   // Render Speed Dial
   const speedGrid = document.getElementById("speedGrid");
   speedGrid.innerHTML = "";
@@ -152,6 +171,13 @@ document.getElementById("searchEngine").addEventListener("change", async (e) => 
 
 document.getElementById("btnIncognito").onclick = () => browser.runtime.sendMessage({ action: "openPrivateWindow" });
 document.getElementById("btnSplitView").onclick = () => browser.runtime.sendMessage({ action: "openSplitView" });
+document.getElementById("btnSidebar").onclick = async () => {
+  try { await browser.sidebarAction.open(); } catch (_e) { showNotice("Pulsa Alt+Shift+V para abrir el Panel de Productividad."); }
+};
+document.getElementById("btnHibernateHome").onclick = async () => {
+  const res = await browser.runtime.sendMessage({ action: "hibernateTabs" });
+  showNotice(res?.count > 0 ? `${res.count} pestañas inactivas hibernadas (RAM liberada).` : "No hay pestañas inactivas para hibernar.");
+};
 document.getElementById("btnGoogleSync").onclick = async () => {
   const res = await browser.runtime.sendMessage({ action: "openSyncPortal" });
   if (!res || !res.ok) {

@@ -38,6 +38,8 @@ function renderPopup(st, blockedOnTab) {
   document.getElementById("tabBadge").textContent = `${blockedOnTab} bloq.`;
   document.getElementById("chkAdBlock").checked = !!st.adBlockEnabled;
   document.getElementById("chkHttps").checked = !!st.httpsOnlyMode;
+  document.getElementById("chkFocusPopup").checked = !!st.focusModeActive;
+  document.getElementById("chkAutoHibernate").checked = !!st.autoHibernate;
   document.getElementById("langSelect").value = st.defaultTranslateLanguage || "es";
 
   const host = activeTab && activeTab.url ? (() => {
@@ -50,13 +52,12 @@ function renderPopup(st, blockedOnTab) {
     el.checked = (st.enabledFilterPacks || []).includes(el.dataset.pack);
   });
 
-  // Render custom rules
   const list = document.getElementById("ruleList");
   list.innerHTML = "";
   for (const r of (st.customRules || []).slice(0, 30)) {
     const div = document.createElement("div");
     div.className = "rule-item";
-    div.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:270px">${r.rawRule}</span>`;
+    div.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:280px">${r.rawRule}</span>`;
     const del = document.createElement("button");
     del.textContent = "×";
     del.style.cssText = "border:none;background:transparent;color:var(--danger);cursor:pointer;font-weight:700;";
@@ -68,7 +69,6 @@ function renderPopup(st, blockedOnTab) {
     list.appendChild(div);
   }
 
-  // Render 5 layouts
   const layBox = document.getElementById("popupLayouts");
   layBox.innerHTML = "";
   for (const l of LAYOUTS) {
@@ -79,13 +79,12 @@ function renderPopup(st, blockedOnTab) {
       const res = await browser.runtime.sendMessage({ action: "setAppearance", layout: l.id });
       if (res && res.state) {
         renderPopup(res.state, blockedOnTab);
-        setMsg(`Diseño "${l.label}" guardado. Reinicia VeloceBrowser.exe para aplicarlo.`);
+        setMsg(`Diseño "${l.label}" guardado. Reinicia Veloce para aplicarlo.`);
       }
     };
     layBox.appendChild(b);
   }
 
-  // Render 5 themes
   const thBox = document.getElementById("popupThemes");
   thBox.innerHTML = "";
   for (const t of THEMES) {
@@ -102,7 +101,6 @@ function renderPopup(st, blockedOnTab) {
     thBox.appendChild(b);
   }
 
-  // Sync status
   if (st.account && st.account.isSignedIn) {
     document.getElementById("syncTitle").textContent = st.account.displayName || st.account.email;
     document.getElementById("syncDesc").textContent = `Conectado (${st.account.email}). Toca abajo para sincronizar ahora con Veloce Android.`;
@@ -117,6 +115,16 @@ document.getElementById("chkAdBlock").onchange = async (e) => {
 document.getElementById("chkHttps").onchange = async (e) => {
   await browser.runtime.sendMessage({ action: "updateSettings", patch: { httpsOnlyMode: e.target.checked } });
   setMsg(e.target.checked ? "HTTPS-Only activado" : "HTTPS-Only desactivado");
+};
+
+document.getElementById("chkFocusPopup").onchange = async (e) => {
+  await browser.runtime.sendMessage({ action: "setFocusMode", enabled: e.target.checked });
+  setMsg(e.target.checked ? "Modo Concentración activado" : "Modo Concentración desactivado");
+};
+
+document.getElementById("chkAutoHibernate").onchange = async (e) => {
+  await browser.runtime.sendMessage({ action: "updateSettings", patch: { autoHibernate: e.target.checked } });
+  setMsg(e.target.checked ? "Auto-hibernación de RAM activada" : "Auto-hibernación desactivada");
 };
 
 document.getElementById("chkWhitelist").onchange = async () => {
@@ -140,13 +148,8 @@ document.getElementById("btnAddRule").onclick = async () => {
   const inp = document.getElementById("ruleInput");
   if (!inp.value.trim()) return;
   const res = await browser.runtime.sendMessage({ action: "addFilterRule", rawRule: inp.value.trim() });
-  if (res && res.ok) {
-    inp.value = "";
-    renderPopup(res.state, 0);
-    setMsg("Regla añadida");
-  } else {
-    setMsg(res?.error || "Regla no válida");
-  }
+  if (res && res.ok) { inp.value = ""; renderPopup(res.state, 0); setMsg("Regla añadida"); }
+  else setMsg(res?.error || "Regla no válida");
 };
 
 document.getElementById("btnImportUrl").onclick = async () => {
@@ -154,13 +157,8 @@ document.getElementById("btnImportUrl").onclick = async () => {
   if (!inp.value.trim()) return;
   setMsg("Importando lista...");
   const res = await browser.runtime.sendMessage({ action: "importFilterUrl", url: inp.value.trim() });
-  if (res && res.ok) {
-    inp.value = "";
-    renderPopup(res.state, 0);
-    setMsg(`Importadas ${res.added} reglas`);
-  } else {
-    setMsg(res?.error || "Error al importar");
-  }
+  if (res && res.ok) { inp.value = ""; renderPopup(res.state, 0); setMsg(`Importadas ${res.added} reglas`); }
+  else setMsg(res?.error || "Error al importar");
 };
 
 document.getElementById("btnDarkTab").onclick = async () => {
@@ -173,6 +171,33 @@ document.getElementById("btnReaderTab").onclick = async () => {
   if (!activeTab) return;
   await browser.tabs.sendMessage(activeTab.id, { type: "veloceToggleReader" }).catch(() => null);
   window.close();
+};
+
+document.getElementById("btnScreenshot").onclick = async () => {
+  const res = await browser.runtime.sendMessage({ action: "captureScreenshot" });
+  setMsg(res?.ok ? `Guardada en Descargas/${res.filename}` : "No se pudo capturar esta pestaña");
+};
+
+document.getElementById("btnShowQr").onclick = () => {
+  const box = document.getElementById("qrBox");
+  if (!activeTab || !activeTab.url || !/^https?:\/\//i.test(activeTab.url)) {
+    setMsg("Abre una página web primero para generar su código QR");
+    return;
+  }
+  box.classList.toggle("show");
+  if (box.classList.contains("show")) {
+    window.VeloceQR.renderToCanvas(document.getElementById("qrCanvas"), activeTab.url, 180);
+    setMsg("QR generado 100% offline");
+  }
+};
+
+document.getElementById("btnHibernatePopup").onclick = async () => {
+  const res = await browser.runtime.sendMessage({ action: "hibernateTabs" });
+  setMsg(res?.count > 0 ? `${res.count} pestañas hibernadas (RAM liberada)` : "Sin pestañas inactivas para hibernar");
+};
+
+document.getElementById("btnOpenSidebar").onclick = async () => {
+  try { await browser.sidebarAction.open(); window.close(); } catch (_e) { setMsg("Pulsa Alt+Shift+V para abrir la barra lateral"); }
 };
 
 document.getElementById("btnTranslate").onclick = async () => {

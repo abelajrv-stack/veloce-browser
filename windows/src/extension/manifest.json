@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
-  "name": "Veloce Shield & Control Center",
-  "version": "1.1.0",
-  "description": "Motor de privacidad, 5 diseños intercambiables, EasyList/uBlock, traductor, modo lector, modo oscuro, vista dividida y sincronización Google para Veloce Browser.",
+  "name": "Veloce Shield & Productivity Suite",
+  "version": "1.2.0",
+  "description": "Motor de privacidad, 5 diseños intercambiables, Workspaces, Barra Lateral de Productividad (Notas, Tareas, Pomodoro), Ahorro de RAM, EasyList/uBlock, Traductor, Capturas, QR offline, Vista Dividida y Google Sync.",
   "browser_specific_settings": {
     "gecko": {
       "id": "veloce-desktop@veloce.browser",
@@ -22,6 +22,7 @@
     "bookmarks",
     "history",
     "browsingData",
+    "downloads",
     "theme",
     "<all_urls>"
   ],
@@ -45,8 +46,26 @@
     "default_popup": "popup.html"
   },
   "sidebar_action": {
-    "default_title": "Veloce Control",
+    "default_title": "Veloce Productividad",
     "default_icon": "icon.svg",
-    "default_panel": "popup.html"
+    "default_panel": "sidebar.html"
+  },
+  "commands": {
+    "_execute_sidebar_action": {
+      "suggested_key": { "default": "Alt+Shift+V" },
+      "description": "Abrir barra lateral de productividad Veloce"
+    },
+    "toggle-split-view": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "Abrir Vista Dividida 50/50"
+    },
+    "hibernate-tabs": {
+      "suggested_key": { "default": "Alt+Shift+H" },
+      "description": "Hibernar pestañas inactivas (Ahorrar RAM)"
+    },
+    "capture-screenshot": {
+      "suggested_key": { "default": "Alt+Shift+P" },
+      "description": "Capturar pantalla de la pestaña actual (PNG)"
+    }
   }
 }

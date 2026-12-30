@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Veloce Productividad</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    body { padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 100vh; }
+    .hdr { display: flex; align-items: center; justify-content: space-between; }
+    .hdr-l { display: flex; align-items: center; gap: 8px; }
+    .hdr-l img { width: 24px; height: 24px; }
+    .sec { padding: 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+    .sec-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+    .ws-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .ws-btn { border: 1px solid var(--border); background: var(--surface-alt); padding: 8px 10px; border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+    .ws-btn.active { border-color: var(--accent); background: var(--accent-soft); }
+    .ws-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .pomo-time { font-size: 30px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; color: var(--accent); }
+    .row { display: flex; gap: 6px; align-items: center; }
+    textarea { width: 100%; min-height: 110px; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 8px; font-family: inherit; font-size: 12px; line-height: 1.5; }
+    input[type="text"] { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 7px 9px; font-size: 12px; }
+    .todo-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--surface-alt); font-size: 12px; }
+    .todo-item.done span { text-decoration: line-through; color: var(--muted); }
+    .todo-item span { flex: 1; word-break: break-word; }
+    .audio-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-radius: 8px; background: var(--surface-alt); font-size: 11px; }
+    .mini { padding: 5px 8px; font-size: 11px; border-radius: 8px; }
+    .msg { font-size: 11px; color: var(--accent); min-height: 14px; }
+  </style>
+</head>
+<body data-theme="veloce_dark">
+  <div class="hdr">
+    <div class="hdr-l">
+      <img src="icon.svg" alt="Veloce" />
+      <strong style="font-size:14px">Panel Veloce</strong>
+    </div>
+    <span class="pill">Alt+Shift+V</span>
+  </div>
+
+  <!-- Workspaces -->
+  <div class="sec">
+    <div class="sec-title">
+      <span>Espacios de Trabajo</span>
+      <button class="btn mini" id="btnNewWs">+ Nuevo</button>
+    </div>
+    <div class="ws-grid" id="wsGrid"></div>
+  </div>
+
+  <!-- Pomodoro + Focus Mode -->
+  <div class="sec">
+    <div class="sec-title">
+      <span>Pomodoro y Concentración</span>
+      <span id="pomoPhase">Trabajo 25m</span>
+    </div>
+    <div class="pomo-time" id="pomoDisplay">25:00</div>
+    <div class="row">
+      <button class="btn primary mini" id="btnPomoStart" style="flex:1">Iniciar</button>
+      <button class="btn mini" id="btnPomoReset">Reiniciar</button>
+      <button class="btn mini" id="btnPomoMode">5m / 25m</button>
+    </div>
+    <label class="row" style="justify-content:space-between;margin-top:4px;font-size:12px;">
+      <span>Modo Concentración (bloquear redes)</span>
+      <input type="checkbox" id="chkFocus" />
+    </label>
+  </div>
+
+  <!-- Quick Notes -->
+  <div class="sec">
+    <div class="sec-title">
+      <span>Notas Rápidas</span>
+      <div class="row">
+        <button class="btn mini" id="btnInsertUrl">+ Link</button>
+        <button class="btn mini" id="btnExportNotes">.md</button>
+      </div>
+    </div>
+    <textarea id="notesArea" placeholder="Escribe tus notas aquí (se guardan automáticamente)..."></textarea>
+  </div>
+
+  <!-- To-Do List -->
+  <div class="sec">
+    <div class="sec-title"><span>Tareas Rápidas</span></div>
+    <div class="row">
+      <input type="text" id="todoInput" placeholder="Nueva tarea..." />
+      <button class="btn primary mini" id="btnAddTodo">+</button>
+    </div>
+    <div id="todoList" style="display:flex;flex-direction:column;gap:5px;"></div>
+  </div>
+
+  <!-- RAM Saver & Audio Control -->
+  <div class="sec">
+    <div class="sec-title">
+      <span>RAM y Audio</span>
+      <button class="btn mini" id="btnRefreshAudio">Actualizar</button>
+    </div>
+    <div class="row">
+      <button class="btn mini" id="btnHibernate" style="flex:1">Hibernar RAM</button>
+      <button class="btn mini" id="btnMuteAll" style="flex:1">Silenciar todo</button>
+    </div>
+    <div id="audioList" style="display:flex;flex-direction:column;gap:4px;"></div>
+  </div>
+
+  <div class="msg" id="sideMsg"></div>
+  <script src="sidebar.js"></script>
+</body>
+</html>

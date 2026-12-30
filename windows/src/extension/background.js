@@ -9,9 +9,21 @@ const DEFAULT_SETTINGS = {
   blockPopups: true,
   forcedDarkWeb: false,
   clearOnExit: false,
+  autoHibernate: false,
+  focusModeActive: false,
+  focusBlockedDomains: ["tiktok.com", "instagram.com", "facebook.com", "x.com", "twitter.com", "reddit.com", "twitch.tv"],
   enabledFilterPacks: ["ads", "privacy", "annoyances"],
   defaultTranslateLanguage: "es",
   totalBlocked: 0,
+  activeWorkspaceId: "personal",
+  workspaces: [
+    { id: "personal", name: "Personal", color: "#38BDF8", urls: [] },
+    { id: "work", name: "Trabajo", color: "#818CF8", urls: [] },
+    { id: "study", name: "Estudio", color: "#34D399", urls: [] },
+    { id: "media", name: "Ocio", color: "#FB923C", urls: [] }
+  ],
+  notes: "",
+  todos: [],
   quickAccess: [
     { title: "DuckDuckGo", url: "https://duckduckgo.com", badgeColor: "#DE5833" },
     { title: "Wikipedia", url: "https://es.wikipedia.org", badgeColor: "#64748B" },
@@ -91,11 +103,11 @@ const PACK_PRIVACY_PATTERNS = [/\/fbevents\.js/i, /\/gtag\/js/i, /\/analytics\.j
 
 let state = structuredClone(DEFAULT_SETTINGS);
 let tabBlockedCounts = new Map();
+let tabLastActive = new Map();
 let nativePort = null;
 let pendingNativeCalls = new Map();
 let callSeq = 1;
 
-// Cached compiled rule sets
 let compiledBlockDomains = new Set();
 let compiledAllowDomains = new Set();
 let compiledUrlPatterns = [];
@@ -168,9 +180,7 @@ function connectNativeHost() {
         resolver(msg);
       }
     });
-    nativePort.onDisconnect.addListener(() => {
-      nativePort = null;
-    });
+    nativePort.onDisconnect.addListener(() => { nativePort = null; });
   } catch (_e) {
     nativePort = null;
   }
@@ -190,10 +200,7 @@ function sendNative(action, payload = {}) {
         resolve({ ok: false, error: "Timeout del host nativo" });
       }
     }, 15000);
-    pendingNativeCalls.set(id, (resp) => {
-      clearTimeout(timer);
-      resolve(resp);
-    });
+    pendingNativeCalls.set(id, (resp) => { clearTimeout(timer); resolve(resp); });
     try {
       nativePort.postMessage({ id, action, ...payload });
     } catch (e) {
@@ -206,9 +213,7 @@ function sendNative(action, payload = {}) {
 
 async function applyLiveTheme(themeId) {
   const colors = THEME_DEFS[themeId] || THEME_DEFS.veloce_dark;
-  try {
-    await browser.theme.update({ colors });
-  } catch (_e) {}
+  try { await browser.theme.update({ colors }); } catch (_e) {}
 }
 
 async function saveState() {
@@ -221,17 +226,16 @@ async function loadState() {
   const stored = await browser.storage.local.get("veloceState");
   if (stored && stored.veloceState) {
     state = { ...DEFAULT_SETTINGS, ...stored.veloceState };
+    if (!Array.isArray(state.workspaces) || state.workspaces.length === 0) {
+      state.workspaces = structuredClone(DEFAULT_SETTINGS.workspaces);
+    }
   }
   rebuildCompiledRules();
   await applyLiveTheme(state.theme);
 }
 
 function extractHost(rawUrl) {
-  try {
-    return new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, "");
-  } catch (_e) {
-    return "";
-  }
+  try { return new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, ""); } catch (_e) { return ""; }
 }
 
 function domainInSet(host, set) {
@@ -266,9 +270,22 @@ function shouldBlock(details) {
   return false;
 }
 
+// Focus Mode main_frame redirect + AdBlock subresource blocking
 browser.webRequest.onBeforeRequest.addListener(
   (details) => {
-    if (!state.adBlockEnabled || details.type === "main_frame") return {};
+    if (details.type === "main_frame") {
+      if (state.focusModeActive) {
+        const host = extractHost(details.url);
+        const focusSet = new Set((state.focusBlockedDomains || []).map((d) => d.toLowerCase()));
+        if (host && domainInSet(host, focusSet)) {
+          const target = browser.runtime.getURL(`focus.html?site=${encodeURIComponent(host)}&orig=${encodeURIComponent(details.url)}`);
+          return { redirectUrl: target };
+        }
+      }
+      return {};
+    }
+
+    if (!state.adBlockEnabled) return {};
     if (shouldBlock(details)) {
       if (details.tabId >= 0) {
         const next = (tabBlockedCounts.get(details.tabId) || 0) + 1;
@@ -283,10 +300,14 @@ browser.webRequest.onBeforeRequest.addListener(
   },
   {
     urls: ["<all_urls>"],
-    types: ["script", "image", "xmlhttprequest", "sub_frame", "beacon", "ping", "object", "media", "other"]
+    types: ["main_frame", "script", "image", "xmlhttprequest", "sub_frame", "beacon", "ping", "object", "media", "other"]
   },
   ["blocking"]
 );
+
+browser.tabs.onActivated.addListener(({ tabId }) => {
+  tabLastActive.set(tabId, Date.now());
+});
 
 browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "loading") {
@@ -297,7 +318,80 @@ browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
 
 browser.tabs.onRemoved.addListener((tabId) => {
   tabBlockedCounts.delete(tabId);
+  tabLastActive.delete(tabId);
 });
+
+// Optional Auto-Hibernate RAM Saver every 5 minutes
+setInterval(async () => {
+  if (!state.autoHibernate) return;
+  const now = Date.now();
+  const tabs = await browser.tabs.query({ active: false, pinned: false, audible: false, discarded: false });
+  const toDiscard = tabs
+    .filter((t) => now - (tabLastActive.get(t.id) || 0) > 20 * 60 * 1000)
+    .map((t) => t.id);
+  if (toDiscard.length > 0) {
+    try { await browser.tabs.discard(toDiscard); } catch (_e) {}
+  }
+}, 5 * 60 * 1000);
+
+async function hibernateInactiveTabs() {
+  const tabs = await browser.tabs.query({ active: false, pinned: false, audible: false, discarded: false });
+  const ids = tabs.filter((t) => t.url && /^https?:\/\//i.test(t.url)).map((t) => t.id);
+  if (ids.length === 0) return 0;
+  try {
+    await browser.tabs.discard(ids);
+    return ids.length;
+  } catch (_e) {
+    return 0;
+  }
+}
+
+async function captureCurrentTabScreenshot() {
+  const dataUrl = await browser.tabs.captureVisibleTab(null, { format: "png" });
+  const d = new Date();
+  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
+  await browser.downloads.download({
+    url: dataUrl,
+    filename: `Veloce-Captura-${stamp}.png`,
+    saveAs: false
+  });
+  return `Veloce-Captura-${stamp}.png`;
+}
+
+async function switchWorkspace(targetId) {
+  if (targetId === state.activeWorkspaceId) return state;
+  const currentWs = state.workspaces.find((w) => w.id === state.activeWorkspaceId);
+  const targetWs = state.workspaces.find((w) => w.id === targetId);
+  if (!targetWs) return state;
+
+  const currentTabs = await browser.tabs.query({ currentWindow: true, pinned: false });
+  if (currentWs) {
+    currentWs.urls = currentTabs
+      .map((t) => t.url)
+      .filter((u) => u && /^https?:\/\//i.test(u));
+  }
+
+  const urlsToOpen = (targetWs.urls || []).filter((u) => /^https?:\/\//i.test(u));
+  const createdIds = [];
+  if (urlsToOpen.length > 0) {
+    for (let i = 0; i < urlsToOpen.length; i++) {
+      const created = await browser.tabs.create({ url: urlsToOpen[i], active: i === 0 });
+      createdIds.push(created.id);
+    }
+  } else {
+    const created = await browser.tabs.create({ url: browser.runtime.getURL("newtab.html"), active: true });
+    createdIds.push(created.id);
+  }
+
+  const oldIds = currentTabs.map((t) => t.id).filter((id) => !createdIds.includes(id));
+  if (oldIds.length > 0) {
+    await browser.tabs.remove(oldIds);
+  }
+
+  state.activeWorkspaceId = targetId;
+  await saveState();
+  return state;
+}
 
 async function broadcastContentConfig() {
   const tabs = await browser.tabs.query({});
@@ -310,9 +404,7 @@ async function broadcastContentConfig() {
     allowDomains: Array.from(compiledAllowDomains)
   };
   for (const t of tabs) {
-    if (t.id >= 0) {
-      browser.tabs.sendMessage(t.id, payload).catch(() => {});
-    }
+    if (t.id >= 0) browser.tabs.sendMessage(t.id, payload).catch(() => {});
   }
 }
 
@@ -322,21 +414,8 @@ async function openSplitView() {
   const screenH = Math.max(700, (window.screen && window.screen.availHeight) || 900);
   const halfW = Math.floor(screenW / 2);
 
-  await browser.windows.update(currentWin.id, {
-    state: "normal",
-    left: 0,
-    top: 0,
-    width: halfW,
-    height: screenH
-  });
-
-  await browser.windows.create({
-    left: halfW,
-    top: 0,
-    width: halfW,
-    height: screenH,
-    url: browser.runtime.getURL("newtab.html")
-  });
+  await browser.windows.update(currentWin.id, { state: "normal", left: 0, top: 0, width: halfW, height: screenH });
+  await browser.windows.create({ left: halfW, top: 0, width: halfW, height: screenH, url: browser.runtime.getURL("newtab.html") });
 }
 
 async function burnAllData() {
@@ -347,9 +426,7 @@ async function burnAllData() {
   const tabs = await browser.tabs.query({});
   const fresh = await browser.tabs.create({ url: browser.runtime.getURL("newtab.html") });
   const toClose = tabs.filter((t) => t.id !== fresh.id).map((t) => t.id);
-  if (toClose.length > 0) {
-    await browser.tabs.remove(toClose);
-  }
+  if (toClose.length > 0) await browser.tabs.remove(toClose);
 }
 
 async function collectSyncSnapshot() {
@@ -362,9 +439,7 @@ async function collectSyncSnapshot() {
       if (n.children) walk(n.children);
     }
   };
-  try {
-    walk(await browser.bookmarks.getTree());
-  } catch (_e) {}
+  try { walk(await browser.bookmarks.getTree()); } catch (_e) {}
 
   let historyItems = [];
   try {
@@ -402,9 +477,7 @@ async function collectSyncSnapshot() {
 
 async function applyCloudMergedData(merged) {
   if (!merged) return;
-  if (merged.account) {
-    state.account = { ...merged.account, lastSyncedAt: Date.now() };
-  }
+  if (merged.account) state.account = { ...merged.account, lastSyncedAt: Date.now() };
   if (merged.settings) {
     const s = merged.settings;
     if (s.searchEngine) state.searchEngine = s.searchEngine;
@@ -448,6 +521,14 @@ async function applyCloudMergedData(merged) {
   }
   await saveState();
 }
+
+browser.commands.onCommand.addListener(async (command) => {
+  if (command === "toggle-split-view") await openSplitView();
+  else if (command === "hibernate-tabs") await hibernateInactiveTabs();
+  else if (command === "capture-screenshot") {
+    try { await captureCurrentTabScreenshot(); } catch (_e) {}
+  }
+});
 
 browser.runtime.onMessage.addListener(async (msg, sender) => {
   if (!msg || !msg.action) return;
@@ -498,22 +579,68 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
       return { ok: true, state };
     }
 
+    case "setFocusMode": {
+      state.focusModeActive = !!msg.enabled;
+      await saveState();
+      return { ok: true, state };
+    }
+
+    case "switchWorkspace": {
+      const next = await switchWorkspace(msg.workspaceId);
+      return { ok: true, state: next };
+    }
+
+    case "createWorkspace": {
+      const name = (msg.name || "").trim();
+      if (!name) return { ok: false };
+      const colors = ["#38BDF8", "#818CF8", "#34D399", "#FB923C", "#F472B6", "#A78BFA"];
+      const id = "ws_" + Date.now();
+      state.workspaces.push({ id, name, color: colors[state.workspaces.length % colors.length], urls: [] });
+      await saveState();
+      return { ok: true, state };
+    }
+
+    case "hibernateTabs": {
+      const count = await hibernateInactiveTabs();
+      return { ok: true, count };
+    }
+
+    case "getAudibleTabs": {
+      const tabs = await browser.tabs.query({});
+      const audible = tabs
+        .filter((t) => t.audible || (t.mutedInfo && t.mutedInfo.muted))
+        .map((t) => ({ id: t.id, title: t.title || t.url, muted: !!(t.mutedInfo && t.mutedInfo.muted), audible: !!t.audible }));
+      return { ok: true, tabs: audible };
+    }
+
+    case "toggleMuteTab": {
+      const tab = await browser.tabs.get(msg.tabId);
+      const nextMuted = !(tab.mutedInfo && tab.mutedInfo.muted);
+      await browser.tabs.update(msg.tabId, { muted: nextMuted });
+      return { ok: true, muted: nextMuted };
+    }
+
+    case "muteAllAudible": {
+      const tabs = await browser.tabs.query({ audible: true });
+      for (const t of tabs) await browser.tabs.update(t.id, { muted: true });
+      return { ok: true, count: tabs.length };
+    }
+
+    case "captureScreenshot": {
+      try {
+        const filename = await captureCurrentTabScreenshot();
+        return { ok: true, filename };
+      } catch (e) {
+        return { ok: false, error: String(e) };
+      }
+    }
+
     case "toggleSiteWhitelist": {
       const host = extractHost(msg.url);
       if (!host) return { ok: false };
       const idx = state.customRules.findIndex((r) => r.ruleType === "ALLOW_DOMAIN" && r.value === host);
-      if (idx >= 0) {
-        state.customRules.splice(idx, 1);
-      } else {
-        state.customRules.unshift({
-          rawRule: `@@||${host}^`,
-          ruleType: "ALLOW_DOMAIN",
-          value: host,
-          source: "Lista blanca",
-          enabled: true,
-          createdAt: Date.now()
-        });
-      }
+      if (idx >= 0) state.customRules.splice(idx, 1);
+      else state.customRules.unshift({ rawRule: `@@||${host}^`, ruleType: "ALLOW_DOMAIN", value: host, source: "Lista blanca", enabled: true, createdAt: Date.now() });
       await saveState();
       return { ok: true, whitelisted: idx < 0, state };
     }
@@ -584,11 +711,7 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
     }
 
     case "translateSegments": {
-      const res = await sendNative("translate", {
-        targetLang: msg.targetLang || "es",
-        segments: msg.segments || []
-      });
-      return res;
+      return await sendNative("translate", { targetLang: msg.targetLang || "es", segments: msg.segments || [] });
     }
 
     case "openSyncPortal": {

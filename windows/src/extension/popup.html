@@ -5,7 +5,7 @@
   <title>Veloce Control Center</title>
   <link rel="stylesheet" href="styles.css" />
   <style>
-    body { width: 380px; min-height: 460px; padding: 14px; }
+    body { width: 392px; min-height: 490px; padding: 14px; }
     .hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
     .hdr-l { display: flex; align-items: center; gap: 10px; }
     .hdr-l img { width: 28px; height: 28px; }
@@ -19,8 +19,10 @@
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .input-row { display: flex; gap: 6px; }
     .input-row input, select.full { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 12px; }
-    .rule-list { max-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+    .rule-list { max-height: 110px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
     .rule-item { display: flex; justify-content: space-between; align-items: center; font-size: 11px; padding: 6px 8px; border-radius: 8px; background: var(--surface-alt); }
+    .qr-box { display: none; flex-direction: column; align-items: center; gap: 8px; padding: 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+    .qr-box.show { display: flex; }
     .msg { font-size: 12px; color: var(--accent); min-height: 16px; }
   </style>
 </head>
@@ -29,7 +31,7 @@
     <div class="hdr-l">
       <img src="icon.svg" alt="Veloce" />
       <div>
-        <strong style="font-size:15px">Veloce Control</strong>
+        <strong style="font-size:15px">Veloce v1.2</strong>
         <div style="font-size:11px;color:var(--muted)" id="hostLabel">Motor Gecko • 0% Chromium</div>
       </div>
     </div>
@@ -82,14 +84,30 @@
     <div class="grid2" id="popupThemes"></div>
   </div>
 
-  <!-- Versatile Tools Pane -->
+  <!-- Versatile Power Tools Pane -->
   <div class="pane" id="pane-tools">
     <div class="grid2">
       <button class="btn" id="btnDarkTab">Modo Oscuro Web</button>
       <button class="btn" id="btnReaderTab">Modo Lector</button>
       <button class="btn" id="btnSplitPopup">Vista Dividida</button>
       <button class="btn" id="btnIncogPopup">Incógnito</button>
+      <button class="btn" id="btnScreenshot">Captura PNG</button>
+      <button class="btn" id="btnShowQr">QR → Android</button>
+      <button class="btn" id="btnHibernatePopup">Hibernar RAM</button>
+      <button class="btn" id="btnOpenSidebar">Panel Lateral</button>
     </div>
+    <div class="qr-box" id="qrBox">
+      <canvas id="qrCanvas"></canvas>
+      <small style="color:var(--muted);text-align:center">Escanea con Veloce Android para abrir esta página en tu teléfono</small>
+    </div>
+    <label class="row">
+      <div><strong>Modo Concentración</strong><small>Bloquea redes sociales distractoras</small></div>
+      <input type="checkbox" id="chkFocusPopup" />
+    </label>
+    <label class="row">
+      <div><strong>Auto-ahorro de RAM</strong><small>Hiberna pestañas tras 20 min inactivas</small></div>
+      <input type="checkbox" id="chkAutoHibernate" />
+    </label>
     <div class="row" style="flex-direction:column;align-items:stretch;">
       <strong>Traductor integrado en vivo</strong>
       <div class="input-row" style="margin-top:6px">
@@ -115,9 +133,17 @@
       <small id="syncDesc">Sincroniza marcadores, historial, accesos rápidos, filtros y ajustes con Veloce Android mediante Firebase Auth y Firestore (veloce-sync-db).</small>
       <button class="btn primary" id="btnOpenSync" style="margin-top:10px">Iniciar sesión / Sincronizar con Google</button>
     </div>
+    <div class="row" style="flex-direction:column;align-items:stretch;font-size:11px;color:var(--muted)">
+      <strong style="color:var(--text);font-size:12px">Atajos de teclado Veloce</strong>
+      <div>• Alt+Shift+V: Panel lateral (Notas, Pomodoro, Workspaces)</div>
+      <div>• Alt+Shift+S: Vista Dividida 50/50</div>
+      <div>• Alt+Shift+H: Hibernar pestañas (Ahorro RAM)</div>
+      <div>• Alt+Shift+P: Captura de pantalla PNG</div>
+    </div>
   </div>
 
   <div class="msg" id="popupMsg"></div>
+  <script src="qr.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
