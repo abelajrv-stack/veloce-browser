@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Veloce Control Center</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    body { width: 380px; min-height: 460px; padding: 14px; }
+    .hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .hdr-l { display: flex; align-items: center; gap: 10px; }
+    .hdr-l img { width: 28px; height: 28px; }
+    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+    .tab-btn { border: 1px solid var(--border); background: var(--surface); padding: 7px 4px; border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .tab-btn.active { background: var(--accent); color: #04131E; border-color: transparent; }
+    .pane { display: none; flex-direction: column; gap: 10px; }
+    .pane.active { display: flex; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+    .row small { display: block; color: var(--muted); font-size: 11px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .input-row { display: flex; gap: 6px; }
+    .input-row input, select.full { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 12px; }
+    .rule-list { max-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+    .rule-item { display: flex; justify-content: space-between; align-items: center; font-size: 11px; padding: 6px 8px; border-radius: 8px; background: var(--surface-alt); }
+    .msg { font-size: 12px; color: var(--accent); min-height: 16px; }
+  </style>
+</head>
+<body data-theme="veloce_dark">
+  <div class="hdr">
+    <div class="hdr-l">
+      <img src="icon.svg" alt="Veloce" />
+      <div>
+        <strong style="font-size:15px">Veloce Control</strong>
+        <div style="font-size:11px;color:var(--muted)" id="hostLabel">Motor Gecko • 0% Chromium</div>
+      </div>
+    </div>
+    <span class="pill" id="tabBadge">0 bloq.</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-pane="shield">Escudo</button>
+    <button class="tab-btn" data-pane="design">Diseño</button>
+    <button class="tab-btn" data-pane="tools">Tools</button>
+    <button class="tab-btn" data-pane="sync">Google</button>
+  </div>
+
+  <!-- Shield & EasyList/uBlock Pane -->
+  <div class="pane active" id="pane-shield">
+    <label class="row">
+      <div><strong>Bloqueador AdBlock</strong><small>Red + filtros cosméticos</small></div>
+      <input type="checkbox" id="chkAdBlock" />
+    </label>
+    <label class="row">
+      <div><strong>Pausar en este sitio</strong><small>Añadir a lista blanca</small></div>
+      <input type="checkbox" id="chkWhitelist" />
+    </label>
+    <label class="row">
+      <div><strong>Forzar HTTPS-Only</strong><small>Cifrado estricto en Gecko</small></div>
+      <input type="checkbox" id="chkHttps" />
+    </label>
+    <div class="grid2">
+      <label class="row"><span>EasyList Ads</span><input type="checkbox" data-pack="ads" /></label>
+      <label class="row"><span>EasyPrivacy</span><input type="checkbox" data-pack="privacy" /></label>
+      <label class="row"><span>Social</span><input type="checkbox" data-pack="social" /></label>
+      <label class="row"><span>Cookies</span><input type="checkbox" data-pack="annoyances" /></label>
+    </div>
+    <div class="input-row">
+      <input id="ruleInput" placeholder="||ads.sitio.com^ o ##.banner" />
+      <button class="btn primary" id="btnAddRule">+</button>
+    </div>
+    <div class="input-row">
+      <input id="urlImportInput" placeholder="URL EasyList .txt (opcional)" />
+      <button class="btn" id="btnImportUrl">Importar</button>
+    </div>
+    <div class="rule-list" id="ruleList"></div>
+  </div>
+
+  <!-- 5 Layouts & 5 Themes Pane -->
+  <div class="pane" id="pane-design">
+    <div style="font-size:12px;color:var(--muted)">Elige entre 5 diseños de navegador:</div>
+    <div class="grid2" id="popupLayouts"></div>
+    <div style="font-size:12px;color:var(--muted);margin-top:4px">Tema de color (se aplica al instante):</div>
+    <div class="grid2" id="popupThemes"></div>
+  </div>
+
+  <!-- Versatile Tools Pane -->
+  <div class="pane" id="pane-tools">
+    <div class="grid2">
+      <button class="btn" id="btnDarkTab">Modo Oscuro Web</button>
+      <button class="btn" id="btnReaderTab">Modo Lector</button>
+      <button class="btn" id="btnSplitPopup">Vista Dividida</button>
+      <button class="btn" id="btnIncogPopup">Incógnito</button>
+    </div>
+    <div class="row" style="flex-direction:column;align-items:stretch;">
+      <strong>Traductor integrado en vivo</strong>
+      <div class="input-row" style="margin-top:6px">
+        <select class="full" id="langSelect">
+          <option value="es">Español</option>
+          <option value="en">Inglés</option>
+          <option value="pt">Portugués</option>
+          <option value="fr">Francés</option>
+          <option value="de">Alemán</option>
+          <option value="it">Italiano</option>
+        </select>
+        <button class="btn primary" id="btnTranslate">Traducir</button>
+        <button class="btn" id="btnRestoreLang">Orig.</button>
+      </div>
+    </div>
+    <button class="btn danger" id="btnBurnPopup">Incinerar datos (cookies, caché e historial)</button>
+  </div>
+
+  <!-- Google Cloud Sync Pane -->
+  <div class="pane" id="pane-sync">
+    <div class="row" style="flex-direction:column;align-items:stretch;">
+      <strong id="syncTitle">Sincronización con Google</strong>
+      <small id="syncDesc">Sincroniza marcadores, historial, accesos rápidos, filtros y ajustes con Veloce Android mediante Firebase Auth y Firestore (veloce-sync-db).</small>
+      <button class="btn primary" id="btnOpenSync" style="margin-top:10px">Iniciar sesión / Sincronizar con Google</button>
+    </div>
+  </div>
+
+  <div class="msg" id="popupMsg"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Nueva pestaña • Veloce Browser</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .wrap { max-width: 1020px; margin: 0 auto; padding: 36px 24px 64px; }
+    .hero { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 20px 24px; margin-bottom: 24px; }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .brand img { width: 44px; height: 44px; }
+    .brand h1 { margin: 0; font-size: 22px; }
+    .brand p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+    .stats { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .search-box { display: flex; gap: 10px; padding: 10px 14px; border-radius: 18px; margin-bottom: 22px; align-items: center; }
+    .search-box select { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+    .search-box input { flex: 1; background: transparent; border: none; outline: none; font-size: 15px; padding: 6px 4px; }
+    .quick-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 26px; }
+    .section-title { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 22px 0 12px; display: flex; justify-content: space-between; align-items: center; }
+    .layout-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .layout-card { padding: 14px; border-radius: 16px; background: var(--surface); border: 2px solid var(--border); cursor: pointer; text-align: left; transition: all 0.15s ease; }
+    .layout-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .layout-card.active { border-color: var(--accent); background: var(--accent-soft); }
+    .wireframe { height: 54px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); margin-bottom: 10px; position: relative; overflow: hidden; }
+    .wf-bar { position: absolute; background: var(--accent); opacity: 0.7; border-radius: 4px; }
+    .wf-side { left: 4px; top: 4px; bottom: 4px; width: 22%; }
+    .wf-top { left: 4px; right: 4px; top: 4px; height: 11px; }
+    .wf-top2 { left: 4px; right: 4px; top: 18px; height: 9px; opacity: 0.4; }
+    .wf-bot { left: 4px; right: 4px; bottom: 4px; height: 12px; }
+    .wf-thin { left: 18%; right: 18%; top: 3px; height: 5px; }
+    .wf-one-l { left: 4px; top: 6px; width: 38%; height: 11px; }
+    .wf-one-r { left: 46%; right: 4px; top: 6px; height: 11px; opacity: 0.45; }
+    .layout-card strong { display: block; font-size: 13px; }
+    .layout-card span { font-size: 11px; color: var(--muted); }
+    .theme-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    .theme-chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; background: var(--surface); border: 2px solid var(--border); cursor: pointer; font-size: 12px; font-weight: 600; }
+    .theme-chip.active { border-color: var(--accent); }
+    .dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.25); }
+    .speed-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; }
+    .tile { position: relative; padding: 14px 8px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); text-align: center; text-decoration: none; color: inherit; display: flex; flex-direction: column; align-items: center; gap: 8px; transition: all 0.15s ease; }
+    .tile:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .tile-badge { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-weight: 800; font-size: 18px; }
+    .tile-title { font-size: 12px; font-weight: 600; max-width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tile-del { position: absolute; top: 4px; right: 4px; border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; display: none; }
+    .tile:hover .tile-del { display: block; }
+    .notice { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: 13px; display: none; }
+    .notice.show { display: block; }
+  </style>
+</head>
+<body data-theme="veloce_dark">
+  <div class="wrap">
+    <div class="card hero">
+      <div class="brand">
+        <img src="icon.svg" alt="Veloce" />
+        <div>
+          <h1>Veloce Browser</h1>
+          <p>Motor Mozilla Gecko (0% Chromium) • Privado, rápido y sincronizado</p>
+        </div>
+      </div>
+      <div class="stats">
+        <span class="pill" id="statBlocked">0 bloqueados</span>
+        <span class="pill" id="statHttps">HTTPS-Only activo</span>
+        <button class="btn primary" id="btnGoogleSync">Sincronizar con Google</button>
+      </div>
+    </div>
+
+    <form class="card search-box" id="searchForm">
+      <select id="searchEngine">
+        <option value="duckduckgo">DuckDuckGo</option>
+        <option value="brave">Brave Search</option>
+        <option value="startpage">Startpage</option>
+        <option value="google">Google</option>
+        <option value="wikipedia">Wikipedia (ES)</option>
+      </select>
+      <input id="searchInput" type="text" placeholder="Buscar en la web o escribir dirección (ej. github.com)..." autofocus />
+      <button class="btn primary" type="submit">Ir</button>
+    </form>
+
+    <div class="quick-actions">
+      <button class="btn" id="btnIncognito">Ventana Incógnito</button>
+      <button class="btn" id="btnSplitView">Vista Dividida 50/50</button>
+      <button class="btn" id="btnAddShortcut">+ Añadir acceso rápido</button>
+      <button class="btn danger" id="btnBurn">Incinerar datos</button>
+    </div>
+
+    <div class="section-title">
+      <span>Diseños de interfaz (elige el que más te guste)</span>
+      <span id="layoutHint">Motor Gecko nativo</span>
+    </div>
+    <div class="layout-grid" id="layoutGrid"></div>
+
+    <div class="theme-row" id="themeRow"></div>
+    <div class="notice" id="layoutNotice"></div>
+
+    <div class="section-title">
+      <span>Accesos rápidos</span>
+      <span>Sincronizados con Veloce Android</span>
+    </div>
+    <div class="speed-grid" id="speedGrid"></div>
+  </div>
+  <script src="newtab.js"></script>
+</body>
+</html>

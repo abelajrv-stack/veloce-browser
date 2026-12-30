@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "630449679041",
+    "project_id": "semiotic-lock-94flp",
+    "storage_bucket": "semiotic-lock-94flp.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:630449679041:android:06b93ab7401fbff4934240",
+        "android_client_info": {
+          "package_name": "com.veloce.browser"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "630449679041-ja2ts0mpfgkdqtuj4p0ts3vbumo15ad2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.veloce.browser",
+            "certificate_hash": "78921bdfacbd37384f20e423e21ba79c59956f70"
+          }
+        },
+        {
+          "client_id": "630449679041-1bbj6rkbvcc8s7vnc865kj7rm4pquh8j.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCa19J3BtifO79Z5Z3m5MhvWDp04gOjLyk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "630449679041-1bbj6rkbvcc8s7vnc865kj7rm4pquh8j.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

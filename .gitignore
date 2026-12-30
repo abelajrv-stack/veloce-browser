@@ -1,0 +1,24 @@
+# Build outputs & caches
+build/
+dist/
+cache/
+.gradle/
+*.apk
+*.aab
+*.zip
+*.xpi
+*.exe
+
+# Local IDE & SDK configs
+local.properties
+.idea/
+*.iml
+
+# Private keys & signing certificates (NEVER commit!)
+private-certs/
+*.key
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.pem

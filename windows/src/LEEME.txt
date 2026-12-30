@@ -1,0 +1,25 @@
+==========================================================
+  VELOCE BROWSER v1.1 PARA WINDOWS (64 BITS)
+  Motor: Mozilla Gecko 153 ESR (0% Chromium)
+==========================================================
+
+COMO USARLO (PORTABLE, SIN INSTALADOR):
+1. Descomprime toda esta carpeta en cualquier lugar (ej: C:\VeloceBrowser\).
+2. Haz doble clic en "VeloceBrowser.exe".
+3. Si Windows SmartScreen muestra un aviso porque el .exe no tiene firma comercial,
+   pulsa "Mas informacion" -> "Ejecutar de todas formas".
+
+DISENOS INTERCAMBIABLES (5 ESTILOS):
+- Vertical / Zen (pestanas laterales estilo Arc/Zen)
+- Clasico (pestanas arriba + barra de direcciones)
+- Barra Inferior (estilo Veloce Android)
+- Minimalista Flotante (barra auto-ocultable para maxima lectura)
+- Compacto en 1 Linea (URL y pestanas en la misma fila)
+
+Puedes cambiar el diseno y los 5 temas de color desde la pagina de inicio
+o haciendo clic en el icono del escudo "Veloce Control" en la barra.
+
+SINCRONIZACION CON VELOCE ANDROID:
+Pulsa "Sincronizar con Google" en la pagina de inicio o en el icono de Veloce
+para iniciar sesion con tu cuenta de Google y sincronizar marcadores, historial,
+accesos rapidos, filtros EasyList/uBlock y ajustes con tu telefono Android.

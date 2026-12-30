@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Veloce Cloud Sync • Google</title>
+  <style>
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      background: #0B1120; color: #F1F5F9;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+    .panel {
+      width: min(460px, 92vw); background: #0F172A; border: 1px solid #334155;
+      border-radius: 22px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    }
+    h1 { margin: 0 0 8px; font-size: 22px; }
+    p { margin: 0 0 18px; color: #94A3B8; font-size: 14px; line-height: 1.5; }
+    .btn {
+      width: 100%; border: none; border-radius: 14px; padding: 12px 16px;
+      font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 8px;
+    }
+    .primary { background: #38BDF8; color: #04131E; }
+    .secondary { background: #1E293B; color: #F1F5F9; border: 1px solid #334155; }
+    .status {
+      margin-top: 16px; padding: 12px; border-radius: 12px;
+      background: rgba(56, 189, 248, 0.12); color: #38BDF8;
+      font-size: 13px; line-height: 1.45; white-space: pre-wrap;
+    }
+    .user-box {
+      display: none; padding: 12px 14px; border-radius: 14px;
+      background: #1E293B; margin-bottom: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <h1>Veloce Cloud Sync</h1>
+    <p>Inicia sesión con tu cuenta de Google para sincronizar marcadores, historial, accesos rápidos, filtros EasyList/uBlock y ajustes entre <strong>Veloce Windows</strong> y <strong>Veloce Android</strong>.</p>
+
+    <div class="user-box" id="userBox">
+      <strong id="userName"></strong><br />
+      <span id="userEmail" style="font-size:12px;color:#94A3B8"></span>
+    </div>
+
+    <button class="btn primary" id="btnSignIn">Iniciar sesión con Google</button>
+    <button class="btn primary" id="btnSyncNow" style="display:none">Sincronizar ahora (Windows ↔ Android)</button>
+    <button class="btn secondary" id="btnSignOut" style="display:none">Cerrar sesión</button>
+
+    <div class="status" id="statusBox">Listo para conectar con Firebase Auth y Firestore (veloce-sync-db).</div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDpw0JVCsUUaFRsNQ3LSe3z64CuT61S3HY",
+      authDomain: "semiotic-lock-94flp.firebaseapp.com",
+      projectId: "semiotic-lock-94flp",
+      storageBucket: "semiotic-lock-94flp.firebasestorage.app",
+      messagingSenderId: "630449679041",
+      appId: "1:630449679041:web:c9a9f365e7d1a3a8934240"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app, "veloce-sync-db");
+    const provider = new GoogleAuthProvider();
+
+    const statusBox = document.getElementById("statusBox");
+    const btnSignIn = document.getElementById("btnSignIn");
+    const btnSyncNow = document.getElementById("btnSyncNow");
+    const btnSignOut = document.getElementById("btnSignOut");
+    const userBox = document.getElementById("userBox");
+
+    async function docIdFor(str) {
+      const buf = new TextEncoder().encode(str);
+      const hash = await crypto.subtle.digest("SHA-256", buf);
+      return Array.from(new Uint8Array(hash)).slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function isHttpUrl(u) {
+      return typeof u === "string" && u.length >= 8 && u.length <= 2048 && (u.startsWith("https://") || u.startsWith("http://"));
+    }
+
+    async function runBidirectionalSync(user) {
+      statusBox.textContent = "Sincronizando con veloce-sync-db...";
+      const localResp = await fetch("/api/snapshot");
+      const local = await localResp.json();
+
+      const userRef = doc(db, "users", user.uid);
+      const remoteProfileSnap = await getDoc(userRef);
+      const localSettings = local.settings || {};
+      const mergedSettings = remoteProfileSnap.exists()
+        ? { ...localSettings, ...remoteProfileSnap.data() }
+        : localSettings;
+
+      const profilePayload = {
+        uid: user.uid,
+        email: (user.email || "").slice(0, 320),
+        displayName: (user.displayName || "").slice(0, 120),
+        photoUrl: isHttpUrl(user.photoURL) ? user.photoURL : "",
+        searchEngine: ["duckduckgo","brave","startpage","google","wikipedia"].includes(mergedSettings.searchEngine) ? mergedSettings.searchEngine : "duckduckgo",
+        adBlockEnabled: mergedSettings.adBlockEnabled !== false,
+        httpsOnlyMode: mergedSettings.httpsOnlyMode !== false,
+        blockPopups: mergedSettings.blockPopups !== false,
+        forcedDarkWeb: !!mergedSettings.forcedDarkWeb,
+        clearOnExit: !!mergedSettings.clearOnExit,
+        biometricIncognitoLock: !!mergedSettings.biometricIncognitoLock,
+        dynamicColors: mergedSettings.dynamicColors !== false,
+        themeMode: ["system","dark","light"].includes(mergedSettings.themeMode) ? mergedSettings.themeMode : "dark",
+        enabledFilterPacks: Array.isArray(mergedSettings.enabledFilterPacks) ? mergedSettings.enabledFilterPacks.slice(0, 10) : ["ads","privacy","annoyances"],
+        defaultTranslateLanguage: ["es","en","pt","fr","de","it"].includes(mergedSettings.defaultTranslateLanguage) ? mergedSettings.defaultTranslateLanguage : "es",
+        updatedAt: Date.now()
+      };
+      await setDoc(userRef, profilePayload);
+
+      // Bookmarks merge
+      const bmCol = collection(db, "users", user.uid, "bookmarks");
+      const remoteBms = (await getDocs(bmCol)).docs.map((d) => d.data());
+      for (const bm of (local.bookmarks || []).slice(0, 150)) {
+        if (!isHttpUrl(bm.url)) continue;
+        await setDoc(doc(bmCol, await docIdFor(bm.url)), {
+          url: bm.url.slice(0, 2048),
+          title: (bm.title || bm.url).slice(0, 300),
+          folder: (bm.folder || "General").slice(0, 100),
+          createdAt: Math.max(0, Math.floor(bm.createdAt || Date.now()))
+        });
+      }
+
+      // History merge
+      const histCol = collection(db, "users", user.uid, "history");
+      const remoteHist = (await getDocs(histCol)).docs.map((d) => d.data());
+      for (const h of (local.history || []).slice(0, 80)) {
+        if (!isHttpUrl(h.url)) continue;
+        await setDoc(doc(histCol, await docIdFor(h.url)), {
+          url: h.url.slice(0, 2048),
+          title: (h.title || h.url).slice(0, 300),
+          visitedAt: Math.max(0, Math.floor(h.visitedAt || Date.now()))
+        });
+      }
+
+      // Quick Access merge
+      const qaCol = collection(db, "users", user.uid, "quick_access");
+      const remoteQa = (await getDocs(qaCol)).docs.map((d) => d.data());
+      for (const qa of (local.quickAccess || []).slice(0, 40)) {
+        if (!isHttpUrl(qa.url)) continue;
+        await setDoc(doc(qaCol, await docIdFor(qa.url)), {
+          title: (qa.title || qa.url).slice(0, 120),
+          url: qa.url.slice(0, 2048),
+          badgeColor: Number(qa.badgeColor || 0xFF38BDF8),
+          position: Math.max(0, Math.min(200, Math.floor(qa.position || 0)))
+        });
+      }
+
+      // Filter Rules merge
+      const rulesCol = collection(db, "users", user.uid, "filter_rules");
+      const remoteRules = (await getDocs(rulesCol)).docs.map((d) => d.data());
+      for (const r of (local.filterRules || []).slice(0, 150)) {
+        if (!r.rawRule || !r.value) continue;
+        await setDoc(doc(rulesCol, await docIdFor(r.rawRule)), {
+          rawRule: String(r.rawRule).slice(0, 500),
+          ruleType: ["BLOCK_DOMAIN","ALLOW_DOMAIN","COSMETIC_SELECTOR","URL_PATTERN"].includes(r.ruleType) ? r.ruleType : "BLOCK_DOMAIN",
+          value: String(r.value).slice(0, 300),
+          source: String(r.source || "Windows").slice(0, 120),
+          enabled: r.enabled !== false,
+          createdAt: Math.max(0, Math.floor(r.createdAt || Date.now()))
+        });
+      }
+
+      await fetch("/api/merged", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          account: { isSignedIn: true, email: user.email || "", displayName: user.displayName || "" },
+          settings: profilePayload,
+          bookmarks: remoteBms,
+          history: remoteHist,
+          quickAccess: remoteQa,
+          filterRules: remoteRules
+        })
+      });
+
+      statusBox.textContent = `¡Sincronización completada!\nMarcadores en la nube: ${remoteBms.length}\nHistorial en la nube: ${remoteHist.length}\nAccesos rápidos: ${remoteQa.length}\nReglas EasyList/uBlock: ${remoteRules.length}`;
+    }
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        userBox.style.display = "block";
+        document.getElementById("userName").textContent = user.displayName || "Cuenta de Google";
+        document.getElementById("userEmail").textContent = user.email || "";
+        btnSignIn.style.display = "none";
+        btnSyncNow.style.display = "block";
+        btnSignOut.style.display = "block";
+      } else {
+        userBox.style.display = "none";
+        btnSignIn.style.display = "block";
+        btnSyncNow.style.display = "none";
+        btnSignOut.style.display = "none";
+      }
+    });
+
+    btnSignIn.onclick = async () => {
+      try {
+        statusBox.textContent = "Abriendo selector de cuenta de Google...";
+        const cred = await signInWithPopup(auth, provider);
+        await runBidirectionalSync(cred.user);
+      } catch (e) {
+        statusBox.textContent = "Error al iniciar sesión: " + (e.message || e);
+      }
+    };
+
+    btnSyncNow.onclick = async () => {
+      if (!auth.currentUser) return;
+      try {
+        await runBidirectionalSync(auth.currentUser);
+      } catch (e) {
+        statusBox.textContent = "Error al sincronizar: " + (e.message || e);
+      }
+    };
+
+    btnSignOut.onclick = async () => {
+      await signOut(auth);
+      await fetch("/api/merged", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ account: { isSignedIn: false, email: "", displayName: "" } })
+      });
+      statusBox.textContent = "Sesión cerrada correctamente.";
+    };
+  </script>
+</body>
+</html>

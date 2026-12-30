@@ -1,0 +1,100 @@
+:root {
+  --bg: #0B1120;
+  --surface: #0F172A;
+  --surface-alt: #1E293B;
+  --text: #F1F5F9;
+  --muted: #94A3B8;
+  --accent: #38BDF8;
+  --accent-soft: rgba(56, 189, 248, 0.16);
+  --border: #334155;
+  --danger: #F87171;
+  --success: #34D399;
+}
+
+body[data-theme="veloce_light"] {
+  --bg: #F8FAFC;
+  --surface: #FFFFFF;
+  --surface-alt: #E2E8F0;
+  --text: #0F172A;
+  --muted: #475569;
+  --accent: #0284C7;
+  --accent-soft: rgba(2, 132, 199, 0.12);
+  --border: #CBD5E1;
+}
+
+body[data-theme="oled_black"] {
+  --bg: #000000;
+  --surface: #08080A;
+  --surface-alt: #141418;
+  --text: #F8FAFC;
+  --muted: #94A3B8;
+  --accent: #38BDF8;
+  --accent-soft: rgba(56, 189, 248, 0.18);
+  --border: #202028;
+}
+
+body[data-theme="nord_arctic"] {
+  --bg: #2E3440;
+  --surface: #3B4252;
+  --surface-alt: #434C5E;
+  --text: #ECEFF4;
+  --muted: #D8DEE9;
+  --accent: #88C0D0;
+  --accent-soft: rgba(136, 192, 208, 0.18);
+  --border: #4C566A;
+}
+
+body[data-theme="cyber_violet"] {
+  --bg: #120C1F;
+  --surface: #1A122B;
+  --surface-alt: #2B1F44;
+  --text: #F5F3FF;
+  --muted: #C4B5FD;
+  --accent: #C084FC;
+  --accent-soft: rgba(192, 132, 252, 0.18);
+  --border: #4C3A70;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select {
+  font-family: inherit;
+  color: inherit;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+.btn {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  padding: 9px 14px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+.btn.primary { background: var(--accent); color: #04131E; border-color: transparent; }
+.btn.danger { background: rgba(248, 113, 113, 0.18); color: var(--danger); border-color: rgba(248, 113, 113, 0.45); }
+.pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
