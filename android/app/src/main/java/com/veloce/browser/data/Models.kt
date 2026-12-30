@@ -88,3 +88,31 @@ sealed class BrowserPromptRequest {
         val onResult: (Boolean) -> Unit
     ) : BrowserPromptRequest()
 }
+
+data class WorkspaceModel(
+    val id: String,
+    val name: String,
+    val colorHex: Long
+) {
+    companion object {
+        val DEFAULTS = listOf(
+            WorkspaceModel("personal", "Personal", 0xFF38BDF8),
+            WorkspaceModel("work", "Trabajo", 0xFF818CF8),
+            WorkspaceModel("study", "Estudio", 0xFF34D399),
+            WorkspaceModel("media", "Ocio", 0xFFFB923C)
+        )
+    }
+}
+
+data class PomodoroState(
+    val remainingSeconds: Int = 25 * 60,
+    val isRunning: Boolean = false,
+    val isBreak: Boolean = false,
+    val completedSessions: Int = 0
+)
+
+data class TtsReadState(
+    val isSpeaking: Boolean = false,
+    val title: String = ""
+)
+

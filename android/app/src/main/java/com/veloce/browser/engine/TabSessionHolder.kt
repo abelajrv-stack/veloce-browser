@@ -5,6 +5,7 @@ import com.veloce.browser.data.BrowserPromptRequest
 import com.veloce.browser.data.SecurityState
 import com.veloce.browser.data.TranslateLanguage
 import com.veloce.browser.data.TranslationState
+import com.veloce.browser.util.FocusModeHelper
 import com.veloce.browser.util.TextSegment
 import com.veloce.browser.util.UrlUtils
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ data class BrowserTabState(
     val url: String = UrlUtils.HOME_URL,
     val title: String = "Nueva pestaña",
     val isPrivate: Boolean = false,
+    val workspaceId: String = "personal",
     val isLoading: Boolean = false,
     val progress: Int = 0,
     val canGoBack: Boolean = false,
@@ -50,15 +52,18 @@ interface TabHostCallbacks {
     fun isAdBlockEnabled(): Boolean
     fun isGlobalForcedDarkEnabled(): Boolean
     fun isAnnoyancesPackEnabled(): Boolean
+    fun isFocusModeActive(): Boolean
     fun getCustomCosmeticSelectors(): List<String>
     fun getWhitelistedDomains(): List<String>
     fun onRecordHistory(url: String, title: String)
     fun onTrackerOrAdBlocked(tabId: String)
+    fun onFocusBlockedSite(host: String)
     fun onOpenNewTabFromWeb(uri: String, isPrivate: Boolean): GeckoSession
     fun onExternalDownload(url: String, mimeType: String, contentDisposition: String?)
     fun onExternalUriIntent(uri: String)
     fun onPromptRequest(request: BrowserPromptRequest)
     fun onTranslateSegmentsRequested(tabId: String, targetLang: TranslateLanguage, segments: List<TextSegment>)
+    fun onArticleTextForTts(tabId: String, title: String, text: String)
 }
 
 /**
@@ -70,7 +75,8 @@ class TabSessionHolder(
     val isPrivate: Boolean,
     private val runtime: GeckoRuntime,
     private val callbacks: TabHostCallbacks,
-    initialForcedDark: Boolean = false
+    initialForcedDark: Boolean = false,
+    initialWorkspaceId: String = "personal"
 ) {
     companion object {
         private const val TAG = "VeloceTabSession"
@@ -80,6 +86,7 @@ class TabSessionHolder(
         BrowserTabState(
             id = id,
             isPrivate = isPrivate,
+            workspaceId = initialWorkspaceId,
             title = if (isPrivate) "Incógnito" else "Nueva pestaña",
             forcedDarkEnabled = initialForcedDark
         )
@@ -304,6 +311,15 @@ class TabSessionHolder(
         session.finder.clear()
     }
 
+    fun moveToWorkspace(newWorkspaceId: String) {
+        _state.update { it.copy(workspaceId = newWorkspaceId) }
+    }
+
+    fun requestArticleTextForTts() {
+        if (_state.value.isHomePage) return
+        sendToContentScript(JSONObject().apply { put("type", "extractArticleForTts") })
+    }
+
     fun incrementExternalAdBlockCounter() {
         _state.update { it.copy(blockedTrackersOnPage = it.blockedTrackersOnPage + 1) }
     }
@@ -371,6 +387,11 @@ class TabSessionHolder(
                                                 )
                                             )
                                         }
+                                    }
+                                    "articleTextForTts" -> {
+                                        val title = json.optString("title", _state.value.title)
+                                        val text = json.optString("text", "")
+                                        callbacks.onArticleTextForTts(id, title, text)
                                     }
                                 }
                             }
@@ -454,6 +475,10 @@ class TabSessionHolder(
                     uri.startsWith("sms:")
                 ) {
                     callbacks.onExternalUriIntent(uri)
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
+                if (callbacks.isFocusModeActive() && FocusModeHelper.isBlockedUrl(uri)) {
+                    callbacks.onFocusBlockedSite(FocusModeHelper.extractHost(uri))
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
                 if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW &&

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.rounded.ContentPasteGo
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FindInPage
@@ -48,8 +50,11 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
@@ -87,6 +92,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
@@ -96,6 +102,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.veloce.browser.data.BrowserPromptRequest
 import com.veloce.browser.data.BrowserSettings
+import com.veloce.browser.data.WorkspaceModel
 import com.veloce.browser.engine.BrowserTabState
 import com.veloce.browser.util.UrlUtils
 import com.veloce.browser.viewmodel.OmniboxSuggestion
@@ -493,6 +500,9 @@ private fun ShieldToggleRow(
 fun TabSwitcherSheet(
     tabs: List<BrowserTabState>,
     activeTabId: String,
+    workspaces: List<WorkspaceModel> = WorkspaceModel.DEFAULTS,
+    activeWorkspaceId: String = "personal",
+    onSelectWorkspace: (String) -> Unit = {},
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
     onOpenInSplit: (String) -> Unit,
@@ -502,8 +512,10 @@ fun TabSwitcherSheet(
 ) {
     val activeIsPrivate = tabs.firstOrNull { it.id == activeTabId }?.isPrivate == true
     var showPrivateSection by remember { mutableStateOf(activeIsPrivate) }
+    var selectedWorkspaceFilter by remember { mutableStateOf(activeWorkspaceId) }
 
-    val normalTabs = tabs.filter { !it.isPrivate }
+    val allNormalTabs = tabs.filter { !it.isPrivate }
+    val normalTabs = allNormalTabs.filter { it.workspaceId == selectedWorkspaceFilter }
     val privateTabs = tabs.filter { it.isPrivate }
     val displayed = if (showPrivateSection) privateTabs else normalTabs
 
@@ -526,7 +538,7 @@ fun TabSwitcherSheet(
                 FilterChip(
                     selected = !showPrivateSection,
                     onClick = { showPrivateSection = false },
-                    label = { Text("Normales (${normalTabs.size})") },
+                    label = { Text("Normales (${allNormalTabs.size})") },
                     leadingIcon = { Icon(Icons.Rounded.Public, null, Modifier.size(18.dp)) }
                 )
                 FilterChip(
@@ -546,7 +558,35 @@ fun TabSwitcherSheet(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            if (!showPrivateSection) {
+                Spacer(Modifier.height(6.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(workspaces, key = { it.id }) { ws ->
+                        val count = allNormalTabs.count { it.workspaceId == ws.id }
+                        FilterChip(
+                            selected = selectedWorkspaceFilter == ws.id,
+                            onClick = {
+                                selectedWorkspaceFilter = ws.id
+                                onSelectWorkspace(ws.id)
+                            },
+                            label = { Text("${ws.name} ($count)", style = MaterialTheme.typography.labelMedium) },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(ws.colorHex))
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
 
             if (displayed.isEmpty()) {
                 Box(
@@ -567,7 +607,7 @@ fun TabSwitcherSheet(
                             text = if (showPrivateSection) {
                                 "Sin pestañas de incógnito abiertas"
                             } else {
-                                "Sin pestañas abiertas"
+                                "Sin pestañas en este espacio de trabajo"
                             },
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -578,7 +618,7 @@ fun TabSwitcherSheet(
                     columns = GridCells.Fixed(2),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(340.dp),
+                        .height(320.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -712,6 +752,8 @@ fun ToolsMenuSheet(
     tab: BrowserTabState,
     isBookmarked: Boolean,
     splitEnabled: Boolean,
+    focusModeActive: Boolean = false,
+    isReadingAloud: Boolean = false,
     settings: BrowserSettings,
     onToggleBookmark: () -> Unit,
     onToggleDesktop: () -> Unit,
@@ -723,6 +765,10 @@ fun ToolsMenuSheet(
     onOpenFilterLists: () -> Unit,
     onOpenFindInPage: () -> Unit,
     onOpenQrScanner: () -> Unit,
+    onOpenQrShare: () -> Unit = {},
+    onToggleReadAloud: () -> Unit = {},
+    onOpenProductivity: () -> Unit = {},
+    onToggleFocusMode: () -> Unit = {},
     onShareCurrentPage: () -> Unit,
     onOpenBookmarks: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -749,7 +795,7 @@ fun ToolsMenuSheet(
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
 
-            // 4x3 Quick-Toggle Grid
+            // Quick-Toggle Grid
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     ToolTile(
@@ -783,17 +829,40 @@ fun ToolsMenuSheet(
                         modifier = Modifier.weight(1f)
                     )
                     ToolTile(
+                        label = if (isReadingAloud) "Detener voz" else "Leer en voz",
+                        icon = Icons.Rounded.RecordVoiceOver,
+                        active = isReadingAloud,
+                        onClick = { onToggleReadAloud(); onDismiss() },
+                        modifier = Modifier.weight(1f)
+                    )
+                    ToolTile(
                         label = "Traducir",
                         icon = Icons.Rounded.Translate,
                         active = tab.translation.isTranslated,
                         onClick = { onDismiss(); onOpenTranslate() },
                         modifier = Modifier.weight(1f)
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     ToolTile(
-                        label = "Mini-ventana",
-                        icon = Icons.Rounded.PictureInPictureAlt,
+                        label = "Productividad",
+                        icon = Icons.Rounded.SelfImprovement,
+                        active = focusModeActive,
+                        onClick = { onDismiss(); onOpenProductivity() },
+                        modifier = Modifier.weight(1f)
+                    )
+                    ToolTile(
+                        label = "Concentración",
+                        icon = Icons.Rounded.DoNotDisturbOn,
+                        active = focusModeActive,
+                        onClick = { onToggleFocusMode(); onDismiss() },
+                        modifier = Modifier.weight(1f)
+                    )
+                    ToolTile(
+                        label = "QR de página",
+                        icon = Icons.Rounded.QrCode2,
                         active = false,
-                        onClick = { onDismiss(); onEnterPip() },
+                        onClick = { onDismiss(); onOpenQrShare() },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -822,6 +891,13 @@ fun ToolsMenuSheet(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     ToolTile(
+                        label = "Mini-ventana",
+                        icon = Icons.Rounded.PictureInPictureAlt,
+                        active = false,
+                        onClick = { onDismiss(); onEnterPip() },
+                        modifier = Modifier.weight(1f)
+                    )
+                    ToolTile(
                         label = "Filtros uBlock",
                         icon = Icons.Rounded.FilterList,
                         active = settings.adBlockEnabled,
@@ -833,13 +909,6 @@ fun ToolsMenuSheet(
                         icon = Icons.Rounded.Share,
                         active = false,
                         onClick = { onDismiss(); onShareCurrentPage() },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ToolTile(
-                        label = "HTTPS-Only",
-                        icon = Icons.Rounded.Https,
-                        active = settings.httpsOnlyMode,
-                        onClick = { onDismiss(); onOpenSettings() },
                         modifier = Modifier.weight(1f)
                     )
                 }

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ChromeReaderMode
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -31,9 +32,11 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,14 +66,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veloce.browser.data.FindInPageState
+import com.veloce.browser.data.PomodoroState
 import com.veloce.browser.data.TranslationState
+import com.veloce.browser.data.TtsReadState
 import com.veloce.browser.engine.BrowserTabState
+import com.veloce.browser.util.FocusModeHelper
 import com.veloce.browser.util.UrlUtils
 import kotlin.math.abs
 
 /**
  * Ergonomic one-handed Material 3 bottom browser bar with:
  * - Animated page-load progress line
+ * - Live Read Aloud (TTS) & Focus/Pomodoro status bars
  * - Live translation banner when active
  * - Optional Find-in-Page bar
  * - Swipe-enabled Omnibox pill (swipe left/right to switch tabs, swipe up to open Tab Switcher)
@@ -82,6 +89,11 @@ fun BottomBrowserBar(
     tabCount: Int,
     adBlockEnabled: Boolean,
     findState: FindInPageState,
+    ttsState: TtsReadState = TtsReadState(),
+    focusModeActive: Boolean = false,
+    pomodoroState: PomodoroState = PomodoroState(),
+    onStopTts: () -> Unit = {},
+    onOpenProductivity: () -> Unit = {},
     onOmniboxClick: () -> Unit,
     onSwipeTab: (Int) -> Boolean,
     onShieldClick: () -> Unit,
@@ -132,6 +144,73 @@ fun BottomBrowserBar(
                         .height(1.dp)
                         .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                 )
+            }
+
+            // Read Aloud (TTS) playback banner
+            AnimatedVisibility(visible = ttsState.isSpeaking) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.78f))
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.RecordVoiceOver,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Leyendo: ${ttsState.title.ifBlank { "Página actual" }}",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onStopTts) {
+                        Icon(Icons.Rounded.Stop, null, Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Detener", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+
+            // Focus Mode / Pomodoro compact indicator
+            AnimatedVisibility(visible = focusModeActive || pomodoroState.isRunning) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
+                        .clickable(onClick = onOpenProductivity)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.DoNotDisturbOn,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (focusModeActive) "Modo Concentración activo" else "Pomodoro en curso",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (pomodoroState.isRunning) {
+                        Text(
+                            text = "${if (pomodoroState.isBreak) "Descanso" else "Foco"} ${FocusModeHelper.formatCountdown(pomodoroState.remainingSeconds)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
 
             // Compact live translation banner

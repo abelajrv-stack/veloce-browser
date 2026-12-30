@@ -19,8 +19,13 @@ import com.veloce.browser.data.DownloadEntity
 import com.veloce.browser.data.FilterRuleEntity
 import com.veloce.browser.data.FindInPageState
 import com.veloce.browser.data.HistoryEntity
+import com.veloce.browser.data.NoteEntity
+import com.veloce.browser.data.PomodoroState
 import com.veloce.browser.data.QuickAccessEntity
+import com.veloce.browser.data.TodoEntity
 import com.veloce.browser.data.TranslateLanguage
+import com.veloce.browser.data.TtsReadState
+import com.veloce.browser.data.WorkspaceModel
 import com.veloce.browser.engine.BrowserTabState
 import com.veloce.browser.engine.GeckoEngineManager
 import com.veloce.browser.engine.TabHostCallbacks
@@ -29,12 +34,14 @@ import com.veloce.browser.sync.CloudAccountState
 import com.veloce.browser.util.FilterPack
 import com.veloce.browser.util.FilterRuleParser
 import com.veloce.browser.util.FilterRuleType
+import com.veloce.browser.util.PageSpeaker
 import com.veloce.browser.util.PageTranslator
 import com.veloce.browser.util.SearchEngine
 import com.veloce.browser.util.TextSegment
 import com.veloce.browser.util.UrlUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -110,6 +117,35 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         SharingStarted.Eagerly,
         emptyList()
     )
+
+    val notes: StateFlow<List<NoteEntity>> = db.noteDao().observeAll().stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    )
+
+    val todos: StateFlow<List<TodoEntity>> = db.todoDao().observeAll().stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    )
+
+    private val _workspaces = MutableStateFlow(WorkspaceModel.DEFAULTS)
+    val workspaces: StateFlow<List<WorkspaceModel>> = _workspaces.asStateFlow()
+
+    private val _activeWorkspaceId = MutableStateFlow("personal")
+    val activeWorkspaceId: StateFlow<String> = _activeWorkspaceId.asStateFlow()
+
+    private val _focusModeActive = MutableStateFlow(false)
+    val focusModeActive: StateFlow<Boolean> = _focusModeActive.asStateFlow()
+
+    private val _pomodoroState = MutableStateFlow(PomodoroState())
+    val pomodoroState: StateFlow<PomodoroState> = _pomodoroState.asStateFlow()
+
+    private val pageSpeaker = PageSpeaker(application)
+    val ttsState: StateFlow<TtsReadState> = pageSpeaker.state
+
+    private var pomodoroJob: Job? = null
 
     private val _holders = MutableStateFlow<List<TabSessionHolder>>(emptyList())
     private val _primaryTabId = MutableStateFlow<String>("")
@@ -209,6 +245,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         override fun isGlobalForcedDarkEnabled(): Boolean = settings.value.forcedDarkWeb
         override fun isAnnoyancesPackEnabled(): Boolean =
             settings.value.enabledFilterPacks.contains(FilterPack.COOKIE_ANNOYANCES.id)
+        override fun isFocusModeActive(): Boolean = _focusModeActive.value
 
         override fun getCustomCosmeticSelectors(): List<String> =
             filterRules.value
@@ -237,6 +274,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             viewModelScope.launch(Dispatchers.IO) {
                 settingsRepo.incrementBlockedCount(1)
             }
+        }
+
+        override fun onFocusBlockedSite(host: String) {
+            emitMessage("Modo Concentración bloqueó $host")
         }
 
         override fun onOpenNewTabFromWeb(uri: String, isPrivate: Boolean): GeckoSession {
@@ -282,6 +323,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 } else {
                     emitMessage("No se pudo traducir la página (verifica tu conexión)")
                 }
+            }
+        }
+
+        override fun onArticleTextForTts(tabId: String, title: String, text: String) {
+            if (text.isBlank()) {
+                emitMessage("No se encontró texto legible en esta página")
+                return
+            }
+            val started = pageSpeaker.speak(title, text)
+            if (started) {
+                emitMessage("Leyendo página en voz alta")
+            } else {
+                emitMessage("No se pudo iniciar la lectura en voz alta")
             }
         }
     }
@@ -374,13 +428,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private fun createNewTabInternal(
         isPrivate: Boolean,
         initialUrl: String?,
-        select: Boolean
+        select: Boolean,
+        workspaceId: String = _activeWorkspaceId.value
     ): TabSessionHolder {
         val holder = TabSessionHolder(
             isPrivate = isPrivate,
             runtime = runtime,
             callbacks = tabCallbacks,
-            initialForcedDark = settings.value.forcedDarkWeb
+            initialForcedDark = settings.value.forcedDarkWeb,
+            initialWorkspaceId = workspaceId
         )
         _holders.update { it + holder }
         if (select) {
@@ -397,6 +453,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectTab(tabId: String) {
+        val targetHolder = _holders.value.firstOrNull { it.id == tabId }
+        if (targetHolder != null && !targetHolder.isPrivate) {
+            _activeWorkspaceId.value = targetHolder.state.value.workspaceId
+        }
         if (_splitEnabled.value && _focusedPane.value == SplitPane.SECONDARY) {
             if (tabId == _primaryTabId.value) {
                 _focusedPane.value = SplitPane.PRIMARY
@@ -414,12 +474,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * Switches to the previous (-1) or next (+1) tab in the same normal/private group
+     * Switches to the previous (-1) or next (+1) tab in the same normal workspace or private group
      * when the user swipes horizontally on the bottom omnibox bar.
      */
     fun switchAdjacentTab(direction: Int): Boolean {
         val current = focusedTabHolder.value ?: return false
-        val group = _holders.value.filter { it.isPrivate == current.isPrivate }
+        val currentWorkspace = current.state.value.workspaceId
+        val group = _holders.value.filter {
+            it.isPrivate == current.isPrivate && (it.isPrivate || it.state.value.workspaceId == currentWorkspace)
+        }
         if (group.size <= 1) return false
         val idx = group.indexOfFirst { it.id == current.id }
         if (idx == -1) return false
@@ -955,6 +1018,166 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         pushUpdatedSettings()
     }
 
+    // --- Workspaces (v1.2) ---
+    fun switchWorkspace(workspaceId: String) {
+        if (_workspaces.value.none { it.id == workspaceId }) return
+        _activeWorkspaceId.value = workspaceId
+        val wsName = _workspaces.value.firstOrNull { it.id == workspaceId }?.name ?: workspaceId
+        val existing = _holders.value.firstOrNull { !it.isPrivate && it.state.value.workspaceId == workspaceId }
+        if (existing != null) {
+            selectTab(existing.id)
+        } else {
+            createNewTabInternal(isPrivate = false, initialUrl = null, select = true, workspaceId = workspaceId)
+        }
+        emitMessage("Espacio activo: $wsName")
+    }
+
+    // --- Focus Mode & Pomodoro Timer (v1.2) ---
+    fun setFocusMode(enabled: Boolean) {
+        _focusModeActive.value = enabled
+        emitMessage(
+            if (enabled) "Modo Concentración activado (redes bloqueadas)"
+            else "Modo Concentración desactivado"
+        )
+    }
+
+    fun toggleFocusMode() {
+        setFocusMode(!_focusModeActive.value)
+    }
+
+    fun startPomodoro() {
+        if (_pomodoroState.value.isRunning) return
+        if (!_pomodoroState.value.isBreak && !_focusModeActive.value) {
+            _focusModeActive.value = true
+        }
+        _pomodoroState.update { it.copy(isRunning = true) }
+        pomodoroJob?.cancel()
+        pomodoroJob = viewModelScope.launch {
+            while (_pomodoroState.value.isRunning) {
+                delay(1000L)
+                val current = _pomodoroState.value
+                if (!current.isRunning) break
+                if (current.remainingSeconds > 1) {
+                    _pomodoroState.update { it.copy(remainingSeconds = it.remainingSeconds - 1) }
+                } else {
+                    val finishedBreak = current.isBreak
+                    val nextBreak = !finishedBreak
+                    val nextDuration = if (nextBreak) 5 * 60 else 25 * 60
+                    val nextCompleted = if (!finishedBreak) current.completedSessions + 1 else current.completedSessions
+                    _pomodoroState.value = PomodoroState(
+                        remainingSeconds = nextDuration,
+                        isRunning = false,
+                        isBreak = nextBreak,
+                        completedSessions = nextCompleted
+                    )
+                    if (nextBreak) {
+                        _focusModeActive.value = false
+                        emitMessage("¡Sesión Pomodoro completada! Tómate 5 minutos de descanso.")
+                    } else {
+                        emitMessage("Descanso finalizado. Listo para una nueva sesión de enfoque.")
+                    }
+                    break
+                }
+            }
+        }
+    }
+
+    fun pausePomodoro() {
+        pomodoroJob?.cancel()
+        pomodoroJob = null
+        _pomodoroState.update { it.copy(isRunning = false) }
+    }
+
+    fun resetPomodoro() {
+        pomodoroJob?.cancel()
+        pomodoroJob = null
+        _pomodoroState.update {
+            it.copy(
+                remainingSeconds = if (it.isBreak) 5 * 60 else 25 * 60,
+                isRunning = false
+            )
+        }
+    }
+
+    fun togglePomodoroMode() {
+        pomodoroJob?.cancel()
+        pomodoroJob = null
+        _pomodoroState.update {
+            val nextBreak = !it.isBreak
+            it.copy(
+                isBreak = nextBreak,
+                isRunning = false,
+                remainingSeconds = if (nextBreak) 5 * 60 else 25 * 60
+            )
+        }
+    }
+
+    // --- Quick Notes & To-Do List (v1.2, Room persisted) ---
+    fun addNote(title: String, content: String, linkedUrl: String = "") {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.noteDao().insert(
+                NoteEntity(
+                    title = title.trim().ifBlank { "Nota rápida" },
+                    content = content.trim(),
+                    linkedUrl = linkedUrl.trim()
+                )
+            )
+            emitMessage("Nota guardada")
+        }
+    }
+
+    fun deleteNote(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.noteDao().deleteById(id)
+        }
+    }
+
+    fun addTodo(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            db.todoDao().insert(TodoEntity(text = clean))
+        }
+    }
+
+    fun toggleTodo(id: Long, done: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.todoDao().setDone(id, done)
+        }
+    }
+
+    fun deleteTodo(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.todoDao().deleteById(id)
+        }
+    }
+
+    fun clearCompletedTodos() {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.todoDao().clearCompleted()
+            emitMessage("Tareas completadas eliminadas")
+        }
+    }
+
+    // --- Read Aloud (Android TTS, v1.2) ---
+    fun toggleReadCurrentPageAloud() {
+        if (ttsState.value.isSpeaking) {
+            stopReadingAloud()
+            return
+        }
+        val holder = focusedTabHolder.value ?: return
+        if (holder.state.value.isHomePage) {
+            emitMessage("Abre un artículo o página web para leerlo en voz alta")
+            return
+        }
+        holder.requestArticleTextForTts()
+    }
+
+    fun stopReadingAloud() {
+        pageSpeaker.stop()
+        emitMessage("Lectura en voz alta detenida")
+    }
+
     fun handleAppExitIfConfigured() {
         if (settings.value.clearOnExit) {
             viewModelScope.launch(Dispatchers.IO) {
@@ -971,6 +1194,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     override fun onCleared() {
+        pomodoroJob?.cancel()
+        pageSpeaker.shutdown()
         GeckoEngineManager.removeAdBlockedListener(adBlockedListener)
         _holders.value.forEach { it.close() }
         super.onCleared()

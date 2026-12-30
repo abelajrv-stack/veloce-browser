@@ -40,8 +40,11 @@ func copyFile(src, dst string) error {
 }
 
 func registerNativeMessagingHost(appDir, dataDir string) {
-	hostExe := filepath.Join(appDir, "bin", "veloce-native-host.exe")
-	manifestPath := filepath.Join(dataDir, "veloce_desktop.json")
+	hostName := "veloce-native-host"
+	if runtime.GOOS == "windows" {
+		hostName = "veloce-native-host.exe"
+	}
+	hostExe := filepath.Join(appDir, "bin", hostName)
 
 	manifest := NativeManifest{
 		Name:              "veloce_desktop",
@@ -50,11 +53,14 @@ func registerNativeMessagingHost(appDir, dataDir string) {
 		Type:              "stdio",
 		AllowedExtensions: []string{"veloce-desktop@veloce.browser"},
 	}
-	if b, err := json.MarshalIndent(manifest, "", "  "); err == nil {
-		_ = os.WriteFile(manifestPath, b, 0o644)
+	b, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return
 	}
 
 	if runtime.GOOS == "windows" {
+		manifestPath := filepath.Join(dataDir, "veloce_desktop.json")
+		_ = os.WriteFile(manifestPath, b, 0o644)
 		cmd := exec.Command(
 			"reg.exe", "add",
 			`HKCU\Software\Mozilla\NativeMessagingHosts\veloce_desktop`,
@@ -62,6 +68,14 @@ func registerNativeMessagingHost(appDir, dataDir string) {
 		)
 		hideWindow(cmd)
 		_ = cmd.Run()
+	} else {
+		// Standard Mozilla Native Messaging Host path on Linux
+		home, err := os.UserHomeDir()
+		if err == nil {
+			nmDir := filepath.Join(home, ".mozilla", "native-messaging-hosts")
+			_ = os.MkdirAll(nmDir, 0o755)
+			_ = os.WriteFile(filepath.Join(nmDir, "veloce_desktop.json"), b, 0o644)
+		}
 	}
 }
 
@@ -69,6 +83,9 @@ func main() {
 	exePath, err := os.Executable()
 	if err != nil {
 		os.Exit(1)
+	}
+	if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
+		exePath = resolved
 	}
 	appDir := filepath.Dir(exePath)
 	dataDir := filepath.Join(appDir, "data")
@@ -93,7 +110,13 @@ func main() {
 	registerNativeMessagingHost(appDir, dataDir)
 
 	// Launch bundled Mozilla Gecko runtime in isolated profile
-	geckoExe := filepath.Join(appDir, "runtime", "firefox.exe")
+	geckoBin := "firefox"
+	remotingName := "veloce-browser"
+	if runtime.GOOS == "windows" {
+		geckoBin = "firefox.exe"
+		remotingName = "VeloceBrowser"
+	}
+	geckoExe := filepath.Join(appDir, "runtime", geckoBin)
 	args := []string{"-profile", profileDir, "-no-remote"}
 	if len(os.Args) > 1 {
 		args = append(args, os.Args[1:]...)
@@ -103,7 +126,7 @@ func main() {
 	cmd.Dir = filepath.Join(appDir, "runtime")
 	cmd.Env = append(os.Environ(),
 		"VELOCE_APP_DIR="+appDir,
-		"MOZ_APP_REMOTINGNAME=VeloceBrowser",
+		"MOZ_APP_REMOTINGNAME="+remotingName,
 	)
 	_ = cmd.Start()
 }

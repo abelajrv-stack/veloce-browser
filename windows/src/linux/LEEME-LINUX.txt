@@ -1,0 +1,23 @@
+==========================================================
+  VELOCE BROWSER v1.2 PARA LINUX (x86_64)
+  Motor: Mozilla Gecko 153 ESR (0% Chromium)
+==========================================================
+
+OPCION 1 — EJECUCION PORTABLE (sin instalar nada):
+  tar -xzf Veloce-Browser-v1.2-Linux-x64.tar.gz
+  cd Veloce-Browser-v1.2-Linux-x64
+  ./veloce-browser
+
+OPCION 2 — INSTALAR EN TU MENU DE APLICACIONES (GNOME / KDE / XFCE):
+  ./install.sh
+
+  (Para desinstalar en cualquier momento: ~/.local/share/veloce-browser/uninstall.sh)
+
+FUNCIONES INCLUIDAS (v1.2):
+- 5 Diseños intercambiables: Vertical/Zen, Clásico, Barra Inferior, Minimalista Flotante y Compacto 1 Línea.
+- 5 Temas visuales instantáneos: Veloce Oscuro, Claro, OLED Negro, Nord Ártico y Violeta Cyber.
+- Espacios de Trabajo (Workspaces): Personal, Trabajo, Estudio, Ocio y personalizados.
+- Barra Lateral de Productividad (Alt+Shift+V): Notas Markdown, Tareas, Pomodoro y Modo Concentración.
+- Ahorro de RAM (Alt+Shift+H), Control de Audio, Captura PNG (Alt+Shift+P), QR offline para Android.
+- Escudo EasyList/uBlock, HTTPS-Only, Modo Oscuro Web, Modo Lector, Traductor (6 idiomas), Vista Dividida 50/50 (Alt+Shift+S) e Incinerar datos.
+- Sincronización con Google (compatible con Veloce Android y Veloce Windows).

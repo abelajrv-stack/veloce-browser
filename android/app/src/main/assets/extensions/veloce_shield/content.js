@@ -100,6 +100,9 @@
           case "restoreOriginalText":
             restoreOriginalPageText();
             break;
+          case "extractArticleForTts":
+            sendArticleTextForTts();
+            break;
         }
       });
       port.postMessage({ type: "contentReady" });
@@ -467,6 +470,32 @@
       try {
         port.postMessage({ type: "readerState", active: false });
       } catch (_e) {}
+    }
+  }
+
+  function sendArticleTextForTts() {
+    if (!port) return;
+    try {
+      const article = extractReadableArticle();
+      const parts = [];
+      if (article.title) parts.push(article.title + ".");
+      for (const blk of article.blocks) {
+        if (blk.text && blk.tag !== "pre") {
+          parts.push(blk.text);
+        }
+      }
+      const joined = parts.join(" ").replace(/\s+/g, " ").trim().slice(0, 7500);
+      port.postMessage({
+        type: "articleTextForTts",
+        title: article.title || document.title || "Página actual",
+        text: joined
+      });
+    } catch (_e) {
+      port.postMessage({
+        type: "articleTextForTts",
+        title: document.title || "Página actual",
+        text: (document.body && document.body.innerText ? document.body.innerText : "").trim().slice(0, 5000)
+      });
     }
   }
 

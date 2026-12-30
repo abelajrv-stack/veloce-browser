@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as lazyRowItems
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -27,10 +28,12 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Https
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -38,6 +41,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -60,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.veloce.browser.data.BrowserSettings
 import com.veloce.browser.data.QuickAccessEntity
+import com.veloce.browser.data.WorkspaceModel
 import com.veloce.browser.sync.CloudAccountState
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -70,6 +75,12 @@ fun HomeScreen(
     cloudAccount: CloudAccountState,
     totalBlockedCount: Int,
     quickAccessItems: List<QuickAccessEntity>,
+    workspaces: List<WorkspaceModel> = WorkspaceModel.DEFAULTS,
+    activeWorkspaceId: String = "personal",
+    focusModeActive: Boolean = false,
+    onSelectWorkspace: (String) -> Unit = {},
+    onOpenProductivity: () -> Unit = {},
+    onToggleFocusMode: () -> Unit = {},
     onOpenUrl: (String) -> Unit,
     onAddQuickAccess: (String, String) -> Unit,
     onRemoveQuickAccess: (Long) -> Unit,
@@ -103,6 +114,32 @@ fun HomeScreen(
             )
         }
 
+        // Workspaces Row (Normal mode)
+        if (!isPrivate) {
+            item(span = { GridItemSpan(4) }) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(vertical = 2.dp)
+                ) {
+                    lazyRowItems(workspaces, key = { it.id }) { ws ->
+                        FilterChip(
+                            selected = ws.id == activeWorkspaceId,
+                            onClick = { onSelectWorkspace(ws.id) },
+                            label = { Text(ws.name, style = MaterialTheme.typography.labelMedium) },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(ws.colorHex))
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
         // Quick Action Pills Row
         item(span = { GridItemSpan(4) }) {
             LazyRow(
@@ -118,6 +155,20 @@ fun HomeScreen(
                         },
                         icon = if (cloudAccount.isSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.AccountCircle,
                         onClick = onAccountClick
+                    )
+                }
+                item {
+                    QuickActionPill(
+                        label = "Productividad",
+                        icon = Icons.Rounded.SelfImprovement,
+                        onClick = onOpenProductivity
+                    )
+                }
+                item {
+                    QuickActionPill(
+                        label = if (focusModeActive) "Enfoque ON" else "Concentración",
+                        icon = Icons.Rounded.DoNotDisturbOn,
+                        onClick = onToggleFocusMode
                     )
                 }
                 item {

@@ -60,6 +60,23 @@ data class FilterRuleEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "notes")
+data class NoteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val content: String,
+    val linkedUrl: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "todos")
+data class TodoEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val text: String,
+    val done: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 @Dao
 interface BookmarkDao {
     @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
@@ -171,15 +188,47 @@ interface FilterRuleDao {
     suspend fun clearAll()
 }
 
+@Dao
+interface NoteDao {
+    @Query("SELECT * FROM notes ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<NoteEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(note: NoteEntity)
+
+    @Query("DELETE FROM notes WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface TodoDao {
+    @Query("SELECT * FROM todos ORDER BY done ASC, createdAt DESC")
+    fun observeAll(): Flow<List<TodoEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(todo: TodoEntity)
+
+    @Query("UPDATE todos SET done = :done WHERE id = :id")
+    suspend fun setDone(id: Long, done: Boolean)
+
+    @Query("DELETE FROM todos WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM todos WHERE done = 1")
+    suspend fun clearCompleted()
+}
+
 @Database(
     entities = [
         BookmarkEntity::class,
         HistoryEntity::class,
         DownloadEntity::class,
         QuickAccessEntity::class,
-        FilterRuleEntity::class
+        FilterRuleEntity::class,
+        NoteEntity::class,
+        TodoEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class VeloceDatabase : RoomDatabase() {
@@ -188,6 +237,8 @@ abstract class VeloceDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
     abstract fun quickAccessDao(): QuickAccessDao
     abstract fun filterRuleDao(): FilterRuleDao
+    abstract fun noteDao(): NoteDao
+    abstract fun todoDao(): TodoDao
 
     companion object {
         @Volatile

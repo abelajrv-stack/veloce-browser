@@ -56,6 +56,7 @@ import com.veloce.browser.ui.sheets.IncognitoLockOverlay
 import com.veloce.browser.ui.sheets.LibrarySheet
 import com.veloce.browser.ui.sheets.LibraryTab
 import com.veloce.browser.ui.sheets.OmniboxOverlay
+import com.veloce.browser.ui.sheets.ProductivitySheet
 import com.veloce.browser.ui.sheets.SettingsSheet
 import com.veloce.browser.ui.sheets.SiteShieldSheet
 import com.veloce.browser.ui.sheets.TabSwitcherSheet
@@ -64,6 +65,7 @@ import com.veloce.browser.ui.sheets.TranslateSheet
 import com.veloce.browser.sync.CloudAccountState
 import com.veloce.browser.ui.theme.VeloceTheme
 import com.veloce.browser.ui.tools.QrScannerDialog
+import com.veloce.browser.ui.tools.QrShareDialog
 import com.veloce.browser.util.UrlUtils
 import com.veloce.browser.viewmodel.BrowserViewModel
 import com.veloce.browser.viewmodel.SplitPane
@@ -98,6 +100,14 @@ fun BrowserRootScreen(
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val activePrompt by viewModel.activePrompt.collectAsStateWithLifecycle()
 
+    val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
+    val activeWorkspaceId by viewModel.activeWorkspaceId.collectAsStateWithLifecycle()
+    val focusModeActive by viewModel.focusModeActive.collectAsStateWithLifecycle()
+    val pomodoroState by viewModel.pomodoroState.collectAsStateWithLifecycle()
+    val ttsState by viewModel.ttsState.collectAsStateWithLifecycle()
+    val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val todos by viewModel.todos.collectAsStateWithLifecycle()
+
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
@@ -113,6 +123,8 @@ fun BrowserRootScreen(
     var showFilterLists by remember { mutableStateOf(false) }
     var showTranslateSheet by remember { mutableStateOf(false) }
     var showQrScanner by remember { mutableStateOf(false) }
+    var showQrShare by remember { mutableStateOf(false) }
+    var showProductivity by remember { mutableStateOf(false) }
     var showBurnDialog by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -167,6 +179,11 @@ fun BrowserRootScreen(
                         tabCount = allTabs.size,
                         adBlockEnabled = settings.adBlockEnabled,
                         findState = findState,
+                        ttsState = ttsState,
+                        focusModeActive = focusModeActive,
+                        pomodoroState = pomodoroState,
+                        onStopTts = { viewModel.stopReadingAloud() },
+                        onOpenProductivity = { showProductivity = true },
                         onOmniboxClick = { showOmnibox = true },
                         onSwipeTab = { direction -> viewModel.switchAdjacentTab(direction) },
                         onShieldClick = { showShieldSheet = true },
@@ -227,8 +244,12 @@ fun BrowserRootScreen(
                                 cloudAccount = cloudAccount,
                                 totalBlocked = totalBlocked,
                                 quickAccess = quickAccess,
+                                workspaces = workspaces,
+                                activeWorkspaceId = activeWorkspaceId,
+                                focusModeActive = focusModeActive,
                                 viewModel = viewModel,
                                 onAccountClick = handleAccountPillClick,
+                                onOpenProductivity = { showProductivity = true },
                                 onOpenQr = { showQrScanner = true },
                                 onOpenLibrary = { activeLibraryTab = it },
                                 modifier = Modifier
@@ -252,8 +273,12 @@ fun BrowserRootScreen(
                                 cloudAccount = cloudAccount,
                                 totalBlocked = totalBlocked,
                                 quickAccess = quickAccess,
+                                workspaces = workspaces,
+                                activeWorkspaceId = activeWorkspaceId,
+                                focusModeActive = focusModeActive,
                                 viewModel = viewModel,
                                 onAccountClick = handleAccountPillClick,
+                                onOpenProductivity = { showProductivity = true },
                                 onOpenQr = { showQrScanner = true },
                                 onOpenLibrary = { activeLibraryTab = it },
                                 modifier = Modifier
@@ -273,8 +298,12 @@ fun BrowserRootScreen(
                                 cloudAccount = cloudAccount,
                                 totalBlocked = totalBlocked,
                                 quickAccess = quickAccess,
+                                workspaces = workspaces,
+                                activeWorkspaceId = activeWorkspaceId,
+                                focusModeActive = focusModeActive,
                                 viewModel = viewModel,
                                 onAccountClick = handleAccountPillClick,
+                                onOpenProductivity = { showProductivity = true },
                                 onOpenQr = { showQrScanner = true },
                                 onOpenLibrary = { activeLibraryTab = it },
                                 modifier = Modifier
@@ -298,8 +327,12 @@ fun BrowserRootScreen(
                                 cloudAccount = cloudAccount,
                                 totalBlocked = totalBlocked,
                                 quickAccess = quickAccess,
+                                workspaces = workspaces,
+                                activeWorkspaceId = activeWorkspaceId,
+                                focusModeActive = focusModeActive,
                                 viewModel = viewModel,
                                 onAccountClick = handleAccountPillClick,
+                                onOpenProductivity = { showProductivity = true },
                                 onOpenQr = { showQrScanner = true },
                                 onOpenLibrary = { activeLibraryTab = it },
                                 modifier = Modifier
@@ -319,8 +352,12 @@ fun BrowserRootScreen(
                         cloudAccount = cloudAccount,
                         totalBlocked = totalBlocked,
                         quickAccess = quickAccess,
+                        workspaces = workspaces,
+                        activeWorkspaceId = activeWorkspaceId,
+                        focusModeActive = focusModeActive,
                         viewModel = viewModel,
                         onAccountClick = handleAccountPillClick,
+                        onOpenProductivity = { showProductivity = true },
                         onOpenQr = { showQrScanner = true },
                         onOpenLibrary = { activeLibraryTab = it },
                         modifier = Modifier.fillMaxSize()
@@ -363,6 +400,9 @@ fun BrowserRootScreen(
             TabSwitcherSheet(
                 tabs = allTabs,
                 activeTabId = activeTab.id,
+                workspaces = workspaces,
+                activeWorkspaceId = activeWorkspaceId,
+                onSelectWorkspace = { viewModel.switchWorkspace(it) },
                 onSelectTab = { viewModel.selectTab(it) },
                 onCloseTab = { viewModel.closeTab(it) },
                 onOpenInSplit = { viewModel.openTabInSplitView(it) },
@@ -377,6 +417,8 @@ fun BrowserRootScreen(
                 tab = activeTab,
                 isBookmarked = isBookmarked,
                 splitEnabled = splitEnabled,
+                focusModeActive = focusModeActive,
+                isReadingAloud = ttsState.isSpeaking,
                 settings = settings,
                 onToggleBookmark = { viewModel.toggleBookmarkCurrentPage() },
                 onToggleDesktop = { viewModel.toggleDesktopMode() },
@@ -388,6 +430,16 @@ fun BrowserRootScreen(
                 onOpenFilterLists = { showFilterLists = true },
                 onOpenFindInPage = { viewModel.openFindInPage() },
                 onOpenQrScanner = { showQrScanner = true },
+                onOpenQrShare = {
+                    if (activeTab.isHomePage) {
+                        viewModel.showToastMessage("Abre una página web primero para generar su QR")
+                    } else {
+                        showQrShare = true
+                    }
+                },
+                onToggleReadAloud = { viewModel.toggleReadCurrentPageAloud() },
+                onOpenProductivity = { showProductivity = true },
+                onToggleFocusMode = { viewModel.toggleFocusMode() },
                 onShareCurrentPage = {
                     if (!activeTab.isHomePage) {
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
@@ -404,6 +456,39 @@ fun BrowserRootScreen(
                 onOpenSettings = { showSettings = true },
                 onRequestBurn = { showBurnDialog = true },
                 onDismiss = { showToolsMenu = false }
+            )
+        }
+
+        if (showProductivity) {
+            ProductivitySheet(
+                focusModeActive = focusModeActive,
+                pomodoroState = pomodoroState,
+                notes = notes,
+                todos = todos,
+                currentUrl = activeTab.url,
+                currentTitle = activeTab.title,
+                onToggleFocusMode = { viewModel.setFocusMode(it) },
+                onStartPomodoro = { viewModel.startPomodoro() },
+                onPausePomodoro = { viewModel.pausePomodoro() },
+                onResetPomodoro = { viewModel.resetPomodoro() },
+                onTogglePomodoroMode = { viewModel.togglePomodoroMode() },
+                onAddNote = { title, content, url -> viewModel.addNote(title, content, url) },
+                onDeleteNote = { viewModel.deleteNote(it) },
+                onOpenUrl = { viewModel.loadUrlInActiveTab(it) },
+                onAddTodo = { viewModel.addTodo(it) },
+                onToggleTodo = { id, done -> viewModel.toggleTodo(id, done) },
+                onDeleteTodo = { viewModel.deleteTodo(it) },
+                onClearCompletedTodos = { viewModel.clearCompletedTodos() },
+                onDismiss = { showProductivity = false }
+            )
+        }
+
+        if (showQrShare && !activeTab.isHomePage) {
+            QrShareDialog(
+                title = activeTab.title,
+                url = activeTab.url,
+                onCopied = { viewModel.showToastMessage("Enlace copiado al portapapeles") },
+                onDismiss = { showQrShare = false }
             )
         }
 
@@ -507,8 +592,12 @@ private fun BrowserViewportPane(
     cloudAccount: CloudAccountState,
     totalBlocked: Int,
     quickAccess: List<com.veloce.browser.data.QuickAccessEntity>,
+    workspaces: List<com.veloce.browser.data.WorkspaceModel>,
+    activeWorkspaceId: String,
+    focusModeActive: Boolean,
     viewModel: BrowserViewModel,
     onAccountClick: () -> Unit,
+    onOpenProductivity: () -> Unit,
     onOpenQr: () -> Unit,
     onOpenLibrary: (LibraryTab) -> Unit,
     modifier: Modifier = Modifier
@@ -532,6 +621,12 @@ private fun BrowserViewportPane(
                 cloudAccount = cloudAccount,
                 totalBlockedCount = totalBlocked,
                 quickAccessItems = quickAccess,
+                workspaces = workspaces,
+                activeWorkspaceId = activeWorkspaceId,
+                focusModeActive = focusModeActive,
+                onSelectWorkspace = { viewModel.switchWorkspace(it) },
+                onOpenProductivity = onOpenProductivity,
+                onToggleFocusMode = { viewModel.toggleFocusMode() },
                 onOpenUrl = { url ->
                     onFocus()
                     holder.loadUrl(url)
